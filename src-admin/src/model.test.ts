@@ -296,6 +296,14 @@ describe('admin/model', () => {
         ]);
     });
 
+    it('customIcons have the same order however the settings were added', () => {
+        const order = (custom: Record<string, unknown>): string[] => customIcons(state({ custom }), {}).map(i => i.key);
+        const a = order({ 'lovelace.0': {}, 'history.0': {}, 'influxdb.0': {}, 'history.10': {}, 'history.2': {} });
+        const b = order({ 'history.2': {}, 'influxdb.0': {}, 'history.10': {}, 'history.0': {}, 'lovelace.0': {} });
+        expect(a).to.deep.equal(['history.0', 'history.2', 'history.10', 'influxdb.0', 'lovelace.0']);
+        expect(b).to.deep.equal(a);
+    });
+
     it('buildPlan: the converter of the live source becomes alias.read/write, every source history is converted', () => {
         let s: EditorState = { ...emptyState(), basePath: 'alias.0.wp' };
         s = applyMirror(s, [draft('alias.0.wp.temp', 'state', 'old.0.temp')]);

@@ -1142,8 +1142,10 @@ export function customIcons(
     instances: Record<string, { enabled: boolean }>,
 ): { key: string; adapter: string; enabled: boolean; status: 'active' | 'disabled' | 'missing' }[] {
     const custom = obj?.common?.custom ?? {};
+    // always the same order (by instance), not the order the settings were added in
     return Object.entries(custom)
         .filter(([, v]) => v && typeof v === 'object')
+        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
         .map(([key, v]) => {
             const inst = instances[key];
             return {
