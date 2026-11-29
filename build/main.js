@@ -21,6 +21,8 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
   mod
 ));
+var fs = __toESM(require("node:fs"));
+var path = __toESM(require("node:path"));
 var utils = __toESM(require("@iobroker/adapter-core"));
 var import_createMode = require("./lib/alias/createMode");
 var import_HistoryBackend = require("./lib/history/HistoryBackend");
@@ -73,26 +75,92 @@ class Objectmigrator extends utils.Adapter {
     this.on("unload", this.onUnload.bind(this));
   }
   async onReady() {
-    const historyInstance = this.config.historyInstance || "history.0";
-    this.backend = new import_HistoryBackend.HistoryAdapterBackend(historyInstance, {
-      sendTo: (instance, command, message, timeout) => this.sendToAsync(instance, command, message, { timeout }),
-      getForeignState: (id) => this.getForeignStateAsync(id)
-    });
-    this.runner = new import_MigrationRunner.MigrationRunner(this, this.backend, {
-      chunkSize: Number(this.config.chunkSize) || 5e3,
-      chunkPauseMs: Number(this.config.chunkPauseMs) || 0,
-      copyUninstalledSettings: this.config.copyUninstalledSettings !== false
-    });
-    await this.runner.init();
-    if (!await this.backend.isAlive()) {
-      this.log.warn(`History instance ${historyInstance} is not running - history migration is not possible`);
+    var _a;
+    const started = Date.now();
+    const step = (text) => this.log.debug(`Start: ${text} (${Date.now() - started} ms)`);
+    try {
+      const historyInstance = this.config.historyInstance || "history.0";
+      this.log.info(
+        `Start: Konfiguration \u2013 History-Instanz ${historyInstance}, Blockgr\xF6\xDFe ${Number(this.config.chunkSize) || 5e3}, Pause ${Number(this.config.chunkPauseMs) || 0} ms, nicht installierte Adapter kopieren: ${this.config.copyUninstalledSettings !== false ? "ja" : "nein"}`
+      );
+      this.checkInstallation(step);
+      this.backend = new import_HistoryBackend.HistoryAdapterBackend(historyInstance, {
+        sendTo: (instance, command, message, timeout) => this.sendToAsync(instance, command, message, { timeout }),
+        getForeignState: (id) => this.getForeignStateAsync(id)
+      });
+      step(`History-Anbindung an ${historyInstance} angelegt`);
+      this.runner = new import_MigrationRunner.MigrationRunner(this, this.backend, {
+        chunkSize: Number(this.config.chunkSize) || 5e3,
+        chunkPauseMs: Number(this.config.chunkPauseMs) || 0,
+        copyUninstalledSettings: this.config.copyUninstalledSettings !== false
+      });
+      await this.runner.init();
+      const status = (_a = await this.getStateAsync("run.status")) == null ? void 0 : _a.val;
+      step(`Lauf-Verwaltung bereit, letzter Lauf: ${String(status != null ? status : "\u2013")}`);
+      const alive = await this.backend.isAlive();
+      if (!alive) {
+        this.log.warn(
+          `Start: History-Instanz ${historyInstance} l\xE4uft nicht \u2013 Historie migrieren ist nicht m\xF6glich`
+        );
+      } else {
+        step(`History-Instanz ${historyInstance} l\xE4uft`);
+      }
+      const plans = (await this.readDirSafe("plans")).filter((f) => !f.isDir).length;
+      const backups = (await this.readDirSafe(HISTORY_BACKUP_DIR)).filter((f) => f.isDir).length;
+      step(`${plans} gespeicherte Pl\xE4ne, ${backups} Historien-Sicherungen`);
+      step(`${Object.keys(this.handlers).length} Befehle f\xFCr den Tab registriert`);
+      this.log.info(
+        `Ready. History instance: ${historyInstance}${alive ? "" : " (l\xE4uft nicht)"} \u2013 ${plans} Pl\xE4ne, ${backups} Sicherungen, Start in ${Date.now() - started} ms`
+      );
+    } catch (e) {
+      this.log.error(`Start fehlgeschlagen: ${e.message}`);
+      this.log.debug(String(e.stack));
+      throw e;
     }
-    this.log.info(`Ready. History instance: ${historyInstance}`);
+  }
+  /**
+   * Checks the installed files: a missing tab or build file shows here instead of only as a 404 in
+   * the admin or "cannot find start file"
+   *
+   * @param step - debug log of the start
+   */
+  checkInstallation(step) {
+    var _a;
+    const dir = path.join(__dirname, "..");
+    step(`Adapterordner ${dir}`);
+    for (const file of ["build/main.js", "admin/tab.html", "io-package.json"]) {
+      if (fs.existsSync(path.join(dir, file))) {
+        step(`Datei vorhanden: ${file}`);
+      } else {
+        this.log.warn(`Start: Datei fehlt im Adapterordner: ${file} \u2013 Adapter neu installieren`);
+      }
+    }
+    const tab = path.join(dir, "admin/tab.html");
+    if (fs.existsSync(tab)) {
+      const bundles = (_a = fs.readFileSync(tab, "utf8").match(/build\/tab-[\w-]+\.(js|css)/g)) != null ? _a : [];
+      for (const bundle of bundles) {
+        if (!fs.existsSync(path.join(dir, "admin", bundle))) {
+          this.log.warn(`Start: Datei des Tabs fehlt: admin/${bundle} \u2013 Adapter neu installieren`);
+        }
+      }
+      step(`Tab-Dateien gepr\xFCft (${bundles.length})`);
+    }
+    void this.fileExistsAsync(`${this.name}.admin`, "tab.html").then((exists) => {
+      if (!exists) {
+        this.log.warn(
+          `Start: Der Tab ist nicht in ioBroker hochgeladen (404 im Admin) \u2013 "iobroker upload ${this.name}" ausf\xFChren`
+        );
+      } else {
+        step("Tab in ioBroker hochgeladen");
+      }
+    }).catch(() => void 0);
   }
   async onUnload(callback) {
     var _a;
+    this.log.info("Stop: Adapter wird beendet");
     try {
       await ((_a = this.runner) == null ? void 0 : _a.stop());
+      this.log.debug("Stop: laufende Auftr\xE4ge beendet");
     } catch (e) {
       this.log.error(`Error during unloading: ${e.message}`);
     }
@@ -142,7 +210,7 @@ class Objectmigrator extends utils.Adapter {
       this.backend,
       {
         write: () => Promise.resolve(),
-        read: (path) => Promise.resolve(memory[path])
+        read: (path2) => Promise.resolve(memory[path2])
       },
       values.map(([name]) => name),
       (text) => this.log.info(`Wiederherstellen: ${text}`)
@@ -151,8 +219,8 @@ class Objectmigrator extends utils.Adapter {
   /** Backup files in the files of the instance */
   backupStore() {
     return {
-      write: async (path, data) => this.writeFileAsync(this.namespace, path, JSON.stringify(data)),
-      read: (path) => this.readJsonFile(path)
+      write: async (path2, data) => this.writeFileAsync(this.namespace, path2, JSON.stringify(data)),
+      read: (path2) => this.readJsonFile(path2)
     };
   }
   /**
@@ -160,9 +228,9 @@ class Objectmigrator extends utils.Adapter {
    *
    * @param path - path in the files of the instance
    */
-  async readJsonFile(path) {
+  async readJsonFile(path2) {
     try {
-      const res = await this.readFileAsync(this.namespace, path);
+      const res = await this.readFileAsync(this.namespace, path2);
       return JSON.parse(res.file.toString());
     } catch {
       return void 0;
@@ -173,9 +241,9 @@ class Objectmigrator extends utils.Adapter {
    *
    * @param path - folder
    */
-  async readDirSafe(path) {
+  async readDirSafe(path2) {
     try {
-      return (await this.readDirAsync(this.namespace, path)).map((e) => ({ file: e.file, isDir: e.isDir }));
+      return (await this.readDirAsync(this.namespace, path2)).map((e) => ({ file: e.file, isDir: e.isDir }));
     } catch {
       return [];
     }
