@@ -357,7 +357,7 @@ class MigrationRunner {
    * @param options.fresh - do not use cached history ranges
    */
   async check(plan, options = {}) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K;
     const t0 = Date.now();
     let tPhase = t0;
     const phase = (name, detail = "") => {
@@ -404,10 +404,19 @@ class MigrationRunner {
         result.warnings.push({ code: "draftNoSource", id: draft.id });
       }
     }
-    phase("Objekte", `${(_k = (_j = plan.drafts) == null ? void 0 : _j.length) != null ? _k : 0}`);
+    for (const id of (_j = plan.deletes) != null ? _j : []) {
+      if (!isValidId(id)) {
+        result.errors.push({ code: "invalidId", args: { value: String(id) } });
+        continue;
+      }
+      for (const sub of await this.objectsBelow(id)) {
+        result.objects.push({ id: sub, action: "delete" });
+      }
+    }
+    phase("Objekte", `${(_l = (_k = plan.drafts) == null ? void 0 : _k.length) != null ? _l : 0}`);
     const instances = await this.instanceStatus();
     const enums = await this.adapter.getForeignObjectsAsync("enum.*", "enum");
-    for (const mapping of (_l = plan.mappings) != null ? _l : []) {
+    for (const mapping of (_m = plan.mappings) != null ? _m : []) {
       const source = mapping.sourceId ? await this.adapter.getForeignObjectAsync(mapping.sourceId) : { common: {} };
       if (!source) {
         result.errors.push({
@@ -417,7 +426,7 @@ class MigrationRunner {
         });
         continue;
       }
-      const target = (_n = await this.adapter.getForeignObjectAsync(mapping.targetId)) != null ? _n : (_m = plan.drafts) == null ? void 0 : _m.find((d) => d.id === mapping.targetId);
+      const target = (_o = await this.adapter.getForeignObjectAsync(mapping.targetId)) != null ? _o : (_n = plan.drafts) == null ? void 0 : _n.find((d) => d.id === mapping.targetId);
       if (!target) {
         result.errors.push({ code: "targetMissing", id: mapping.targetId });
         continue;
@@ -427,11 +436,11 @@ class MigrationRunner {
         ...mapping.options
       });
       result.warnings.push(...settingsPlan.warnings.map((w) => ({ ...w, id: mapping.targetId })));
-      const enumChanges = mapping.enums === false || !mapping.sourceId ? [] : (0, import_settings.planEnums)(enums, mapping.sourceId, mapping.targetId, ((_o = mapping.options) == null ? void 0 : _o.sourceMode) === "remove");
+      const enumChanges = mapping.enums === false || !mapping.sourceId ? [] : (0, import_settings.planEnums)(enums, mapping.sourceId, mapping.targetId, ((_p = mapping.options) == null ? void 0 : _p.sourceMode) === "remove");
       result.settings.push({ ...mapping, plan: settingsPlan, enumChanges });
     }
-    phase("Einstellungen", `${(_q = (_p = plan.mappings) == null ? void 0 : _p.length) != null ? _q : 0}`);
-    for (const update of (_r = plan.aliases) != null ? _r : []) {
+    phase("Einstellungen", `${(_r = (_q = plan.mappings) == null ? void 0 : _q.length) != null ? _r : 0}`);
+    for (const update of (_s = plan.aliases) != null ? _s : []) {
       if (!update.targetId.startsWith("alias.")) {
         result.errors.push({ code: "aliasNotAlias", id: update.targetId });
         continue;
@@ -449,12 +458,12 @@ class MigrationRunner {
         to: update.alias
       });
     }
-    phase("Aliase", `${(_t = (_s = plan.aliases) == null ? void 0 : _s.length) != null ? _t : 0}`);
-    if ((_u = plan.dbNames) == null ? void 0 : _u.length) {
+    phase("Aliase", `${(_u = (_t = plan.aliases) == null ? void 0 : _t.length) != null ? _u : 0}`);
+    if ((_v = plan.dbNames) == null ? void 0 : _v.length) {
       result.dbNames = [];
       for (const n of plan.dbNames) {
         const obj = await this.adapter.getForeignObjectAsync(n.id);
-        const custom = (_w = (_v = obj == null ? void 0 : obj.common) == null ? void 0 : _v.custom) == null ? void 0 : _w[n.instance];
+        const custom = (_x = (_w = obj == null ? void 0 : obj.common) == null ? void 0 : _w.custom) == null ? void 0 : _x[n.instance];
         if (!custom) {
           result.errors.push({ code: "dbNameNoSettings", id: n.id, args: { instance: n.instance } });
           continue;
@@ -479,16 +488,16 @@ class MigrationRunner {
       }
     }
     phase("DB-Namen");
-    if (((_x = plan.tasks) != null ? _x : []).length) {
+    if (((_y = plan.tasks) != null ? _y : []).length) {
       this.adapter.log.info(
         `Pr\xFCfen: lese die Historie von ${this.backend.instance} (Zeitraum und Anzahl je Datenpunkt)`
       );
     }
-    if (((_z = (_y = plan.tasks) == null ? void 0 : _y.length) != null ? _z : 0) > 0 && !result.historyAlive) {
+    if (((_A = (_z = plan.tasks) == null ? void 0 : _z.length) != null ? _A : 0) > 0 && !result.historyAlive) {
       result.errors.push({ code: "historyNotRunning", args: { instance: this.backend.instance } });
     }
-    const targetIds = [...new Set(((_A = plan.tasks) != null ? _A : []).map((t) => t.target))];
-    const sourceIds = [...new Set(((_B = plan.tasks) != null ? _B : []).flatMap((t) => t.sources.map((s) => s.id)))].filter(
+    const targetIds = [...new Set(((_B = plan.tasks) != null ? _B : []).map((t) => t.target))];
+    const sourceIds = [...new Set(((_C = plan.tasks) != null ? _C : []).flatMap((t) => t.sources.map((s) => s.id)))].filter(
       (id) => !targetIds.includes(id)
     );
     const rangeIds = [...targetIds, ...sourceIds];
@@ -499,7 +508,7 @@ class MigrationRunner {
       );
     };
     this.backend.lastFallback = void 0;
-    const ranges = result.historyAlive && ((_C = plan.tasks) == null ? void 0 : _C.length) ? {
+    const ranges = result.historyAlive && ((_D = plan.tasks) == null ? void 0 : _D.length) ? {
       ...await this.backend.getRanges(
         sourceIds,
         options.fresh ? SOURCE_RANGES_MAX_AGE : CHECK_RANGES_MAX_AGE,
@@ -522,7 +531,7 @@ class MigrationRunner {
       );
     }
     const targets = /* @__PURE__ */ new Set();
-    for (const task of (_D = plan.tasks) != null ? _D : []) {
+    for (const task of (_E = plan.tasks) != null ? _E : []) {
       if (targets.has(task.target)) {
         result.errors.push({ code: "taskTargetTwice", id: task.target });
       }
@@ -548,11 +557,11 @@ class MigrationRunner {
             return `${s.id} (${(_b2 = (_a2 = ranges[s.id]) == null ? void 0 : _a2.count) != null ? _b2 : 0})`;
           }).join(
             ", "
-          )}: ca. ${estimate.total} Werte zu \xFCbertragen, am Ziel schon ${(_F = (_E = ranges[task.target]) == null ? void 0 : _E.count) != null ? _F : 0}`
+          )}: ca. ${estimate.total} Werte zu \xFCbertragen, am Ziel schon ${(_G = (_F = ranges[task.target]) == null ? void 0 : _F.count) != null ? _G : 0}`
         );
       }
       const settings = result.settings.find((m) => m.targetId === task.target);
-      const retention = Number((_H = (_G = settings == null ? void 0 : settings.plan.targetCustom[this.backend.instance]) == null ? void 0 : _G.retention) != null ? _H : 0);
+      const retention = Number((_I = (_H = settings == null ? void 0 : settings.plan.targetCustom[this.backend.instance]) == null ? void 0 : _H.retention) != null ? _I : 0);
       if (retention > 0) {
         entry.retention = retention;
         const oldest = Math.min(...entry.sources.map((s) => {
@@ -570,7 +579,7 @@ class MigrationRunner {
       result.history.push(entry);
     }
     result.ok = result.errors.length === 0;
-    phase("Historie", `${(_J = (_I = plan.tasks) == null ? void 0 : _I.length) != null ? _J : 0}`);
+    phase("Historie", `${(_K = (_J = plan.tasks) == null ? void 0 : _J.length) != null ? _K : 0}`);
     this.adapter.log.info(
       `Pr\xFCfen fertig in ${Date.now() - t0} ms: ${result.errors.length} Fehler, ${result.warnings.length} Warnungen`
     );
@@ -670,6 +679,7 @@ class MigrationRunner {
         await this.applySettings(run);
         await this.applyAliases(run);
         await this.catchUp(run, ranges);
+        await this.deleteObjects(run);
         run.phase = "finished";
         run.status = "done";
         this.adapter.log.info(
@@ -717,13 +727,18 @@ class MigrationRunner {
    * @param plan - the plan of the editor
    */
   async backupObjects(plan) {
-    var _a, _b, _c, _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
     const ids = /* @__PURE__ */ new Set();
     (_a = plan.drafts) == null ? void 0 : _a.forEach((d) => ids.add(d.id));
     (_b = plan.aliases) == null ? void 0 : _b.forEach((a) => ids.add(a.targetId));
     (_c = plan.dbNames) == null ? void 0 : _c.forEach((n) => ids.add(n.id));
+    for (const id of (_d = plan.deletes) != null ? _d : []) {
+      for (const sub of await this.objectsBelow(id)) {
+        ids.add(sub);
+      }
+    }
     const sources = /* @__PURE__ */ new Set();
-    (_d = plan.mappings) == null ? void 0 : _d.forEach((m) => {
+    (_e = plan.mappings) == null ? void 0 : _e.forEach((m) => {
       var _a2;
       if (m.sourceId) {
         ids.add(m.sourceId);
@@ -734,18 +749,55 @@ class MigrationRunner {
     });
     const backup = {};
     for (const id of ids) {
-      backup[id] = (_e = await this.adapter.getForeignObjectAsync(id)) != null ? _e : null;
+      backup[id] = (_f = await this.adapter.getForeignObjectAsync(id)) != null ? _f : null;
     }
-    if ((_f = plan.mappings) == null ? void 0 : _f.some((m) => m.enums !== false)) {
+    if ((_g = plan.mappings) == null ? void 0 : _g.some((m) => m.enums !== false)) {
       const enums = await this.adapter.getForeignObjectsAsync("enum.*", "enum");
       for (const [id, obj] of Object.entries(enums)) {
-        const members = (_h = (_g = obj == null ? void 0 : obj.common) == null ? void 0 : _g.members) != null ? _h : [];
+        const members = (_i = (_h = obj == null ? void 0 : obj.common) == null ? void 0 : _h.members) != null ? _i : [];
         if (members.some((m) => sources.has(m))) {
           backup[id] = obj;
         }
       }
     }
     await this.writeJson(`${BACKUP_DIR}/${this.current.id}.json`, backup);
+  }
+  /**
+   * The object and every object below it
+   *
+   * @param id - object ID
+   */
+  async objectsBelow(id) {
+    const ids = /* @__PURE__ */ new Set();
+    if (await this.adapter.getForeignObjectAsync(id)) {
+      ids.add(id);
+    }
+    for (const type of ["state", "channel", "device", "folder"]) {
+      Object.keys(await this.adapter.getForeignObjectsAsync(`${id}.*`, type)).forEach((sub) => ids.add(sub));
+    }
+    return [...ids];
+  }
+  /**
+   * Deletes the objects marked for deletion (EM-15), the deepest first - they are in the backup of the run
+   *
+   * @param run - the run
+   */
+  async deleteObjects(run) {
+    var _a;
+    const all = /* @__PURE__ */ new Set();
+    for (const id of (_a = run.plan.deletes) != null ? _a : []) {
+      (await this.objectsBelow(id)).forEach((sub) => all.add(sub));
+    }
+    const sorted = [...all].sort((a, b) => b.split(".").length - a.split(".").length);
+    for (const id of sorted) {
+      await this.adapter.delForeignObjectAsync(id);
+    }
+    if (sorted.length) {
+      this.adapter.log.info(
+        `${run.id}: ${sorted.length} Objekte gel\xF6scht (Sicherung im Lauf, \u201Ezur\xFCcknehmen\u201C stellt sie wieder her)`
+      );
+      this.addLog(run, { code: "logObjectsDeleted", args: { count: sorted.length } });
+    }
   }
   async createObjects(run) {
     var _a;
