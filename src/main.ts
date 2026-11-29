@@ -4,6 +4,8 @@
  * Requirements: docs/requirements/*.md
  */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as utils from '@iobroker/adapter-core';
 import { mirrorStructure, sourcesWithSettings, validateBasePath } from './lib/alias/createMode';
 import { HistoryAdapterBackend, MAX_RAW_PAGE, type HistoryBackend } from './lib/history/HistoryBackend';
@@ -114,28 +116,103 @@ class Objectmigrator extends utils.Adapter {
     }
 
     private async onReady(): Promise<void> {
-        const historyInstance = this.config.historyInstance || 'history.0';
-        this.backend = new HistoryAdapterBackend(historyInstance, {
-            sendTo: (instance, command, message, timeout) =>
-                this.sendToAsync(instance, command, message as ioBroker.MessagePayload, { timeout }),
-            getForeignState: id => this.getForeignStateAsync(id),
-        });
-        this.runner = new MigrationRunner(this, this.backend, {
-            chunkSize: Number(this.config.chunkSize) || 5000,
-            chunkPauseMs: Number(this.config.chunkPauseMs) || 0,
-            copyUninstalledSettings: this.config.copyUninstalledSettings !== false,
-        });
-        await this.runner.init();
+        // start log: info = the essential points, debug = details, warn = something is missing
+        const started = Date.now();
+        const step = (text: string): void => this.log.debug(`Start: ${text} (${Date.now() - started} ms)`);
+        try {
+            const historyInstance = this.config.historyInstance || 'history.0';
+            this.log.info(
+                `Start: Konfiguration – History-Instanz ${historyInstance}, Blockgröße ${
+                    Number(this.config.chunkSize) || 5000
+                }, Pause ${Number(this.config.chunkPauseMs) || 0} ms, nicht installierte Adapter kopieren: ${
+                    this.config.copyUninstalledSettings !== false ? 'ja' : 'nein'
+                }`,
+            );
+            this.checkInstallation(step);
 
-        if (!(await this.backend.isAlive())) {
-            this.log.warn(`History instance ${historyInstance} is not running - history migration is not possible`);
+            this.backend = new HistoryAdapterBackend(historyInstance, {
+                sendTo: (instance, command, message, timeout) =>
+                    this.sendToAsync(instance, command, message as ioBroker.MessagePayload, { timeout }),
+                getForeignState: id => this.getForeignStateAsync(id),
+            });
+            step(`History-Anbindung an ${historyInstance} angelegt`);
+            this.runner = new MigrationRunner(this, this.backend, {
+                chunkSize: Number(this.config.chunkSize) || 5000,
+                chunkPauseMs: Number(this.config.chunkPauseMs) || 0,
+                copyUninstalledSettings: this.config.copyUninstalledSettings !== false,
+            });
+            await this.runner.init();
+            const status = (await this.getStateAsync('run.status'))?.val;
+            step(`Lauf-Verwaltung bereit, letzter Lauf: ${String(status ?? '–')}`);
+
+            const alive = await this.backend.isAlive();
+            if (!alive) {
+                this.log.warn(
+                    `Start: History-Instanz ${historyInstance} läuft nicht – Historie migrieren ist nicht möglich`,
+                );
+            } else {
+                step(`History-Instanz ${historyInstance} läuft`);
+            }
+            const plans = (await this.readDirSafe('plans')).filter(f => !f.isDir).length;
+            const backups = (await this.readDirSafe(HISTORY_BACKUP_DIR)).filter(f => f.isDir).length;
+            step(`${plans} gespeicherte Pläne, ${backups} Historien-Sicherungen`);
+            step(`${Object.keys(this.handlers).length} Befehle für den Tab registriert`);
+            this.log.info(
+                `Ready. History instance: ${historyInstance}${alive ? '' : ' (läuft nicht)'} – ${plans} Pläne, ${backups} Sicherungen, Start in ${
+                    Date.now() - started
+                } ms`,
+            );
+        } catch (e) {
+            this.log.error(`Start fehlgeschlagen: ${(e as Error).message}`);
+            this.log.debug(String((e as Error).stack));
+            throw e;
         }
-        this.log.info(`Ready. History instance: ${historyInstance}`);
+    }
+
+    /**
+     * Checks the installed files: a missing tab or build file shows here instead of only as a 404 in
+     * the admin or "cannot find start file"
+     *
+     * @param step - debug log of the start
+     */
+    private checkInstallation(step: (text: string) => void): void {
+        const dir = path.join(__dirname, '..');
+        step(`Adapterordner ${dir}`);
+        for (const file of ['build/main.js', 'admin/tab.html', 'io-package.json']) {
+            if (fs.existsSync(path.join(dir, file))) {
+                step(`Datei vorhanden: ${file}`);
+            } else {
+                this.log.warn(`Start: Datei fehlt im Adapterordner: ${file} – Adapter neu installieren`);
+            }
+        }
+        const tab = path.join(dir, 'admin/tab.html');
+        if (fs.existsSync(tab)) {
+            const bundles = fs.readFileSync(tab, 'utf8').match(/build\/tab-[\w-]+\.(js|css)/g) ?? [];
+            for (const bundle of bundles) {
+                if (!fs.existsSync(path.join(dir, 'admin', bundle))) {
+                    this.log.warn(`Start: Datei des Tabs fehlt: admin/${bundle} – Adapter neu installieren`);
+                }
+            }
+            step(`Tab-Dateien geprüft (${bundles.length})`);
+        }
+        void this.fileExistsAsync(`${this.name}.admin`, 'tab.html')
+            .then(exists => {
+                if (!exists) {
+                    this.log.warn(
+                        `Start: Der Tab ist nicht in ioBroker hochgeladen (404 im Admin) – "iobroker upload ${this.name}" ausführen`,
+                    );
+                } else {
+                    step('Tab in ioBroker hochgeladen');
+                }
+            })
+            .catch(() => undefined);
     }
 
     private async onUnload(callback: () => void): Promise<void> {
+        this.log.info('Stop: Adapter wird beendet');
         try {
             await this.runner?.stop();
+            this.log.debug('Stop: laufende Aufträge beendet');
         } catch (e) {
             this.log.error(`Error during unloading: ${(e as Error).message}`);
         }
