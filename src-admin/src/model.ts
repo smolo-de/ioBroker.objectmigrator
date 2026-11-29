@@ -75,6 +75,8 @@ export interface TargetOptions {
      * `read` empty: set before the alias had a read source - it belongs to the next one linked.
      */
     writeId?: { read: string; id: string | null };
+    /** existing object marked for deletion (EM-15): deleted with everything below it when writing */
+    deleteObject?: boolean;
 }
 
 /** What dragging a source onto an alias does (ME-21): read source, write ID, or ask each time */
@@ -1046,7 +1048,14 @@ export function buildPlan(state: EditorState, objects: Record<string, ObjInfo>, 
     const withSettings = Object.entries(state.options)
         .filter(([, o]) => o.overrides && Object.keys(o.overrides).length)
         .map(([id]) => id);
-    const targets = [...new Set([...state.links.map(l => l.targetId), ...withSettings])].filter(inScope);
+    // objects marked for deletion (EM-15): nothing else is planned for them or below them
+    const deletes = Object.entries(state.options)
+        .filter(([id, o]) => o.deleteObject && inScope(id) && !state.drafts.some(d => d.id === id))
+        .map(([id]) => id);
+    const deleted = (id: string): boolean => deletes.some(d => isBelow(id, d));
+    const targets = [...new Set([...state.links.map(l => l.targetId), ...withSettings])]
+        .filter(inScope)
+        .filter(id => !deleted(id));
     const mappings: SettingsMapping[] = [];
     const tasks: TransferTask[] = [];
     const aliases: AliasUpdate[] = [];
@@ -1128,7 +1137,17 @@ export function buildPlan(state: EditorState, objects: Record<string, ObjInfo>, 
             tasks.push(task);
         }
     }
-    return { drafts, mappings, tasks, aliases };
+    return { drafts, mappings, tasks, aliases, ...(deletes.length ? { deletes } : {}) };
+}
+
+/**
+ * Marked for deletion (EM-15): the object itself or a node above it
+ *
+ * @param state - editor state
+ * @param id - object
+ */
+export function isMarkedForDeletion(state: EditorState, id: string): boolean {
+    return Object.entries(state.options).some(([key, o]) => o.deleteObject && isBelow(id, key));
 }
 
 /**

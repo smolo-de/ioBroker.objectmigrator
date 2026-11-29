@@ -261,6 +261,13 @@ const de = {
     fromSource: 'von der Quelle',
     manualSource: 'Quelle (ID) eingeben',
     selected: '{n} markiert',
+    markedDelete: 'wird gelöscht',
+    markedDeleteHint:
+        'Zum Löschen markiert: wird beim „Schreiben“ mit allem darunter gelöscht. „Lauf zurücknehmen“ stellt es wieder her. Die Historie bleibt erhalten.',
+    markDeleteHelp:
+        'Zum Löschen markieren – beim „Schreiben“ wird das Objekt mit allem darunter entfernt (auch mit Entf)',
+    markedDeleteUndo: 'Löschen-Markierung zurücknehmen',
+    objectsDelete: 'Objekte werden gelöscht',
     favoriteAdd: 'Als Favorit markieren – mit ★ neben dem Filter werden nur die Favoriten gezeigt',
     favoriteRemove: 'Favorit entfernen',
     onlyFavorites: 'Nur die Favoriten zeigen (mit allem darunter) – erneut klicken: alles',
@@ -717,6 +724,12 @@ const en: Texts = {
     fromSource: 'from the source',
     manualSource: 'Enter source (ID)',
     selected: '{n} selected',
+    markedDelete: 'is deleted',
+    markedDeleteHint:
+        'Marked for deletion: deleted with everything below it when writing. "Undo run" brings it back. The history stays.',
+    markDeleteHelp: 'Mark for deletion – when writing the object is removed with everything below it (also with Del)',
+    markedDeleteUndo: 'Unmark for deletion',
+    objectsDelete: 'Objects are deleted',
     favoriteAdd: 'Mark as favorite – ★ next to the filter shows only the favorites',
     favoriteRemove: 'Remove favorite',
     onlyFavorites: 'Show only the favorites (with everything below) – click again: everything',

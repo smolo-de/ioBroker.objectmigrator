@@ -505,6 +505,15 @@ export class MigrationRunner {
             }
         }
 
+        for (const id of plan.deletes ?? []) {
+            if (!isValidId(id)) {
+                result.errors.push({ code: 'invalidId', args: { value: String(id) } });
+                continue;
+            }
+            for (const sub of await this.objectsBelow(id)) {
+                result.objects.push({ id: sub, action: 'delete' });
+            }
+        }
         phase('Objekte', `${plan.drafts?.length ?? 0}`);
         // settings
         const instances = await this.instanceStatus();
@@ -801,6 +810,7 @@ export class MigrationRunner {
                 await this.applySettings(run);
                 await this.applyAliases(run);
                 await this.catchUp(run, ranges);
+                await this.deleteObjects(run);
                 run.phase = 'finished';
                 run.status = 'done';
                 this.adapter.log.info(
@@ -853,6 +863,12 @@ export class MigrationRunner {
         plan.drafts?.forEach(d => ids.add(d.id));
         plan.aliases?.forEach(a => ids.add(a.targetId));
         plan.dbNames?.forEach(n => ids.add(n.id));
+        // objects to delete with everything below them - "zurücknehmen" brings them back
+        for (const id of plan.deletes ?? []) {
+            for (const sub of await this.objectsBelow(id)) {
+                ids.add(sub);
+            }
+        }
         const sources = new Set<string>();
         plan.mappings?.forEach(m => {
             if (m.sourceId) {
@@ -877,6 +893,44 @@ export class MigrationRunner {
             }
         }
         await this.writeJson(`${BACKUP_DIR}/${this.current!.id}.json`, backup);
+    }
+
+    /**
+     * The object and every object below it
+     *
+     * @param id - object ID
+     */
+    private async objectsBelow(id: string): Promise<string[]> {
+        const ids = new Set<string>();
+        if (await this.adapter.getForeignObjectAsync(id)) {
+            ids.add(id);
+        }
+        for (const type of ['state', 'channel', 'device', 'folder'] as const) {
+            Object.keys(await this.adapter.getForeignObjectsAsync(`${id}.*`, type)).forEach(sub => ids.add(sub));
+        }
+        return [...ids];
+    }
+
+    /**
+     * Deletes the objects marked for deletion (EM-15), the deepest first - they are in the backup of the run
+     *
+     * @param run - the run
+     */
+    private async deleteObjects(run: MigrationRun): Promise<void> {
+        const all = new Set<string>();
+        for (const id of run.plan.deletes ?? []) {
+            (await this.objectsBelow(id)).forEach(sub => all.add(sub));
+        }
+        const sorted = [...all].sort((a, b) => b.split('.').length - a.split('.').length);
+        for (const id of sorted) {
+            await this.adapter.delForeignObjectAsync(id);
+        }
+        if (sorted.length) {
+            this.adapter.log.info(
+                `${run.id}: ${sorted.length} Objekte gelöscht (Sicherung im Lauf, „zurücknehmen“ stellt sie wieder her)`,
+            );
+            this.addLog(run, { code: 'logObjectsDeleted', args: { count: sorted.length } });
+        }
     }
 
     private async createObjects(run: MigrationRun): Promise<void> {

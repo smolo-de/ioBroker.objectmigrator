@@ -489,6 +489,17 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
                         </IconButton>
                     </Tooltip>
                 )}
+                {!node.draft && node.type !== 'virtual' && (
+                    <Tooltip title={opts.deleteObject ? t('markedDeleteUndo') : t('markDeleteHelp')}>
+                        <IconButton
+                            size="small"
+                            color={opts.deleteObject ? 'default' : 'error'}
+                            onClick={() => props.onOptions(node.id, { deleteObject: !opts.deleteObject })}
+                        >
+                            {opts.deleteObject ? '↶' : '🗑'}
+                        </IconButton>
+                    </Tooltip>
+                )}
             </div>
             <div className="om-id">{node.id}</div>
             {!node.draft && node.type === 'state' && (

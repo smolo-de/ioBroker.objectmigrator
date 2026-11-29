@@ -58,6 +58,7 @@ import {
     buildTree,
     canWrite,
     linkAs,
+    isMarkedForDeletion,
     plannedCustom,
     liveSourceOf,
     compat,
@@ -1541,13 +1542,28 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                     editor.update(s => removeLine(s, selectedLink));
                     setSelectedLink(undefined);
                 } else if (targetSelection.size > 1) {
+                    // new objects are removed, existing ones marked for deletion (EM-15) - Entf again: unmarked
                     const ids = selectedDrafts(targetSelection, id => !!right.nodes.get(id)?.draft);
-                    editor.update(s => ids.reduce((acc, id) => removeDraft(acc, id), s));
+                    const existing = [...targetSelection].filter(
+                        id => !right.nodes.get(id)?.draft && right.nodes.get(id)?.type !== 'virtual',
+                    );
+                    const mark = existing.some(id => !state.options[id]?.deleteObject);
+                    editor.update(s =>
+                        existing.reduce(
+                            (acc, id) => setOptions(acc, id, { deleteObject: mark }),
+                            ids.reduce((acc, id) => removeDraft(acc, id), s),
+                        ),
+                    );
                     setTargetSelection(new Set());
-                    setSelected(undefined);
+                    if (ids.length) {
+                        setSelected(undefined);
+                    }
                 } else if (selected?.side === 'target' && right.nodes.get(selected.id)?.draft) {
                     editor.update(s => removeDraft(s, selected.id));
                     setSelected(undefined);
+                } else if (selected?.side === 'target' && right.nodes.get(selected.id)?.type !== 'virtual') {
+                    const id = selected.id;
+                    editor.update(s => setOptions(s, id, { deleteObject: !s.options[id]?.deleteObject }));
                 }
             }
         };
@@ -2106,6 +2122,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                                     plannedCustom={id => plannedCustom(state, id, objectOf)}
                                     enumsOf={id => enumNames.get(id)}
                                     changed={changed}
+                                    isDeleted={id => isMarkedForDeletion(state, id)}
                                     onToggle={right.toggle}
                                     onSelect={(id, mode) => {
                                         setSelectedLink(undefined);
@@ -2442,7 +2459,11 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                                 <Button
                                     size="small"
                                     variant="outlined"
-                                    disabled={!state.links.length && !state.drafts.length}
+                                    disabled={
+                                        !state.links.length &&
+                                        !state.drafts.length &&
+                                        !Object.values(state.options).some(o => o.deleteObject)
+                                    }
                                     onClick={() => {
                                         // a node selected on the right: only this part is checked first -
                                         // "alles" can still be chosen in the dialog
@@ -2457,7 +2478,11 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                                     size="small"
                                     variant="contained"
                                     color="warning"
-                                    disabled={!state.links.length && !state.drafts.length}
+                                    disabled={
+                                        !state.links.length &&
+                                        !state.drafts.length &&
+                                        !Object.values(state.options).some(o => o.deleteObject)
+                                    }
                                     onClick={() => {
                                         // a node selected on the right: only this part is checked first -
                                         // "alles" can still be chosen in the dialog

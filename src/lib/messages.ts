@@ -31,6 +31,7 @@ export type MessageCode =
     // log of a run ("Schreiben")
     | 'logStart'
     | 'logObjects'
+    | 'logObjectsDeleted'
     | 'logTask'
     | 'logTaskProgress'
     | 'logNoHistory'
@@ -86,6 +87,7 @@ const en: Texts = {
     invalidExpression: 'The formula "{value}" is not allowed: {reason}',
     logStart: 'Run started: {objects} new objects, {targets} history targets, {settings} settings',
     logObjects: '{count} objects created',
+    logObjectsDeleted: '{count} objects deleted (in the backup of the run)',
     logTask:
         '{written} values written, {existing} existed already, {overlap} left out (overlap), {read} read - {seconds} s',
     logTaskProgress: 'up to {day}: {written} values written so far',
@@ -131,6 +133,7 @@ const de: Texts = {
     invalidExpression: 'Die Formel „{value}“ ist nicht erlaubt: {reason}',
     logStart: 'Lauf gestartet: {objects} neue Objekte, {targets} Ziele mit Historie, {settings} Einstellungen',
     logObjects: '{count} Objekte angelegt',
+    logObjectsDeleted: '{count} Objekte gelöscht (in der Sicherung des Laufs)',
     logTask:
         '{written} Werte geschrieben, {existing} schon vorhanden, {overlap} ausgelassen (Überlappung), {read} gelesen – {seconds} s',
     logTaskProgress: 'bis {day}: bisher {written} Werte geschrieben',

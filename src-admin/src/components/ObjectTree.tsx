@@ -66,6 +66,8 @@ export interface ObjectTreeProps {
     isUnlinkedWithSettings?: (id: string) => boolean;
     /** Existing objects with pending setting changes */
     changed?: Set<string>;
+    /** marked for deletion when writing (EM-15) - also everything below */
+    isDeleted?: (id: string) => boolean;
     /** Rooms/functions of an object (ME-05) */
     enumsOf?: (id: string) => string[] | undefined;
 }
@@ -282,6 +284,14 @@ export function ObjectTree(props: ObjectTreeProps): React.JSX.Element {
                                 {nodeName(node, lang) !== node.part && <span className="om-part">{node.part}</span>}
                             </span>
                             {node.draft && <span className="om-chip om-chip-draft">{t('draft')}</span>}
+                            {props.isDeleted?.(node.id) && (
+                                <span
+                                    className="om-chip om-chip-deleted"
+                                    title={t('markedDeleteHint')}
+                                >
+                                    🗑 {t('markedDelete')}
+                                </span>
+                            )}
                             {props.changed?.has(node.id) && (
                                 <span
                                     className="om-chip om-chip-changed"

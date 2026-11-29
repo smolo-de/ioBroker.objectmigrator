@@ -19,6 +19,7 @@ import {
     buildTree,
     compat,
     customIcons,
+    isMarkedForDeletion,
     emptyState,
     expandToDepth,
     flatten,
@@ -294,6 +295,28 @@ describe('admin/model', () => {
             'lovelace.0:false:disabled',
             'sql.0:true:missing',
         ]);
+    });
+
+    it('objects marked for deletion go into the plan, nothing else is planned for them (EM-15)', () => {
+        let s: EditorState = { ...emptyState(), targetRoot: 'alias.0.dev' };
+        s = addLink(s, 'old.0.a', 'alias.0.dev.old.a');
+        s = addLink(s, 'old.0.b', 'alias.0.dev.keep');
+        s = setOptions(s, 'alias.0.dev.old', { deleteObject: true });
+        const objs = {
+            'alias.0.dev.old.a': state({}),
+            'alias.0.dev.keep': state({}),
+            'old.0.a': state({}),
+            'old.0.b': state({}),
+        };
+        const plan = buildPlan(s, objs);
+        expect(plan.deletes).to.deep.equal(['alias.0.dev.old']);
+        expect(plan.tasks?.map(t => t.target)).to.deep.equal(['alias.0.dev.keep']);
+        expect(isMarkedForDeletion(s, 'alias.0.dev.old.a')).to.equal(true);
+        expect(isMarkedForDeletion(s, 'alias.0.dev.keep')).to.equal(false);
+        // another scope: not part of it
+        expect(buildPlan(s, objs, 'alias.0.dev.keep').deletes).to.equal(undefined);
+        // unmarked
+        expect(buildPlan(setOptions(s, 'alias.0.dev.old', { deleteObject: false }), objs).deletes).to.equal(undefined);
     });
 
     it('customIcons have the same order however the settings were added', () => {

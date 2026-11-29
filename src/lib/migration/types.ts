@@ -52,6 +52,8 @@ export interface MigrationPlan {
     aliases?: AliasUpdate[];
     /** DB names (`aliasId`) of logging adapters (FR-57, HM-14) - applied first */
     dbNames?: DbNameChange[];
+    /** Existing objects marked for deletion (EM-15) - deleted at the end, with everything below them */
+    deletes?: string[];
 }
 
 /** Changes the name a logging instance stores a datapoint under (`aliasId`, UC-7b) */
@@ -180,7 +182,7 @@ export interface CheckResult {
     /** Is it running */
     historyAlive: boolean;
     /** Objects of the draft */
-    objects: { id: string; action: 'create' | 'exists' }[];
+    objects: { id: string; action: 'create' | 'exists' | 'delete' }[];
     /** Settings per mapping */
     settings: (SettingsMapping & { plan: SettingsPlan; enumChanges: { enumId: string; members: string[] }[] })[];
     /** Alias updates: current and new definition */

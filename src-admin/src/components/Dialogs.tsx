@@ -192,7 +192,8 @@ export function CheckDialog(props: {
     const [confirm, setConfirm] = React.useState(false);
     const values = check ? valuesOf(check) : 0;
     const create = check?.objects.filter(o => o.action === 'create') ?? [];
-    const exist = check ? check.objects.length - create.length : 0;
+    const removed = check?.objects.filter(o => o.action === 'delete') ?? [];
+    const exist = check ? check.objects.length - create.length - removed.length : 0;
     const duration = check ? estimateMs(check, props.chunkSize, props.pauseMs) : 0;
 
     return (
@@ -264,6 +265,19 @@ export function CheckDialog(props: {
                             ))}
                             {create.length > 200 && <div>… +{create.length - 200}</div>}
                         </div>
+                        {removed.length > 0 && (
+                            <>
+                                <h4 className="om-warn-text">
+                                    🗑 {t('objectsDelete')}: {removed.length}
+                                </h4>
+                                <div className="om-check-list">
+                                    {removed.slice(0, 200).map(o => (
+                                        <div key={o.id}>{o.id}</div>
+                                    ))}
+                                    {removed.length > 200 && <div>… +{removed.length - 200}</div>}
+                                </div>
+                            </>
+                        )}
                         <h4>
                             {t('settingsTitle')}: {check.settings.length}
                         </h4>

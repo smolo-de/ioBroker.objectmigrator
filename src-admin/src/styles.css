@@ -888,3 +888,9 @@ body,
 .om-fav-switch:not(.om-fav-on) {
     opacity: 0.6;
 }
+
+/* marked for deletion when writing (EM-15) */
+.om-chip-deleted {
+    border-color: #e57373 !important;
+    color: #e57373 !important;
+}
