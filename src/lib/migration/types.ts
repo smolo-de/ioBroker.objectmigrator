@@ -54,6 +54,24 @@ export interface MigrationPlan {
     dbNames?: DbNameChange[];
     /** Existing objects marked for deletion (EM-15) - deleted at the end, with everything below them */
     deletes?: string[];
+    /** Renames of the assistant (EM-16) - applied after the history, before the deletes */
+    renames?: RenameStep[];
+}
+
+/** One rename (EM-16): the objects are created as drafts, the history copied by tasks */
+export interface RenameStep {
+    /** Old ID of the node */
+    from: string;
+    /** New ID */
+    to: string;
+    /** Copy the current values */
+    value?: boolean;
+    /** Aliases pointing to old IDs point to the new ones */
+    aliases?: boolean;
+    /** Rooms/functions get the new IDs instead of the old ones */
+    enums?: boolean;
+    /** Old IDs whose history is deleted (with a backup) after the old objects were deleted */
+    deleteHistory?: string[];
 }
 
 /** Changes the name a logging instance stores a datapoint under (`aliasId`, UC-7b) */

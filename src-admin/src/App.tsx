@@ -21,7 +21,7 @@ import {
 } from '@mui/material';
 import React from 'react';
 import { normalizeIdPart, hasAdapterSettings } from '../../src/lib/alias/createMode';
-import type { CheckResult, RunLogEntry } from '../../src/lib/migration/types';
+import type { CheckResult, MigrationPlan, RunLogEntry } from '../../src/lib/migration/types';
 import { CheckDialog, CreateModeDialog } from './components/Dialogs';
 import { ApplyTemplateDialog, SaveTemplateDialog } from './components/TemplateDialogs';
 import { HistoryDialog, type HistoryRequest } from './components/HistoryDialog';
@@ -31,6 +31,7 @@ import { ObjectTree, ROW_HEIGHT, type DragPayload, type InstanceInfo } from './c
 import { ObjectPicker } from './components/ObjectPicker';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { HistoryTools } from './components/HistoryTools';
+import { RenameAssistant } from './components/RenameAssistant';
 import { DbNameDialog, DbNamesView } from './components/DbNamesView';
 import { RefsView } from './components/RefsView';
 import { RunsView } from './components/RunsView';
@@ -655,6 +656,9 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
     const [askLink, setAskLink] = React.useState<{ links: Link[]; select?: string }>();
     /** window "Historie & Adapter" (HM-20..23) for the selected values */
     const [toolsOpen, setToolsOpen] = React.useState(false);
+    // rename assistant (EM-16): old ID, and the plan it built - "Prüfen"/"Schreiben" use it instead of the editor plan
+    const [renameFrom, setRenameFrom] = React.useState<string>();
+    const [renamePlan, setRenamePlan] = React.useState<MigrationPlan>();
     /** object whose original adapter settings are shown in the overlay (admin page in a frame) */
     const [customsOf, setCustomsOf] = React.useState<string>();
     React.useEffect(() => {
@@ -1477,7 +1481,10 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
     const runCheck = async (current: EditorState = state, scope: string | undefined = checkScope): Promise<void> => {
         setCheckState({ loading: true });
         try {
-            const result = await socket.sendLong<CheckResult>('plan.check', buildPlan(current, allObjects, scope));
+            const result = await socket.sendLong<CheckResult>(
+                'plan.check',
+                renamePlan ?? buildPlan(current, allObjects, scope),
+            );
             setCheckState({ loading: false, result });
         } catch (e) {
             setCheckState({ loading: false, error: (e as Error).message });
@@ -1489,10 +1496,11 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
         try {
             const res = await socket.sendLong<{ runId?: string; check: CheckResult }>(
                 'plan.write',
-                buildPlan(state, allObjects, checkScope),
+                renamePlan ?? buildPlan(state, allObjects, checkScope),
             );
             if (res.runId) {
                 setCheckState(undefined);
+                setRenamePlan(undefined);
                 lastRunStatus.current = 'running';
                 setToast({ text: `${t('write')}: ${res.runId}`, severity: 'info' });
             } else {
@@ -1691,6 +1699,16 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                                 onClick={() => setToolsOpen(true)}
                             >
                                 🧹 {t('htValues', { n: toolIds.length })}
+                            </Button>
+                        </Tooltip>
+                    )}
+                    {selected?.side === side && !(side === 'target' && right.nodes.get(selected.id)?.draft) && (
+                        <Tooltip title={t('renOpenHelp')}>
+                            <Button
+                                size="small"
+                                onClick={() => setRenameFrom(selected.id)}
+                            >
+                                ✎ {t('renOpen')}
                             </Button>
                         </Tooltip>
                     )}
@@ -2581,6 +2599,23 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                     }
                 />
             )}
+            {renameFrom && (
+                <RenameAssistant
+                    socket={socket}
+                    from={renameFrom}
+                    disabled={running}
+                    onClose={() => setRenameFrom(undefined)}
+                    onCheck={plan => {
+                        setRenameFrom(undefined);
+                        setRenamePlan(plan);
+                        setCheckState({ loading: true });
+                        socket
+                            .sendLong<CheckResult>('plan.check', plan)
+                            .then(result => setCheckState({ loading: false, result }))
+                            .catch(e => setCheckState({ loading: false, error: (e as Error).message }));
+                    }}
+                />
+            )}
             {toolsOpen && toolIds.length > 0 && (
                 <HistoryTools
                     socket={socket}
@@ -2782,7 +2817,10 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                     instances={instances}
                     chunkSize={config.chunkSize}
                     pauseMs={config.chunkPauseMs}
-                    onClose={() => setCheckState(undefined)}
+                    onClose={() => {
+                        setCheckState(undefined);
+                        setRenamePlan(undefined);
+                    }}
                     onWrite={() => void runWrite()}
                     scopeNode={selected?.side === 'target' ? selected.id : undefined}
                     scope={checkScope}

@@ -6,6 +6,8 @@ import { estimateValues } from '../history/merge';
 import { runTransfer, type TransferResult } from '../history/transfer';
 import type { DataRange } from '../history/types';
 import { logText, type Message } from '../messages';
+import { deleteHistory } from '../history/maintenance';
+import { renameAliasId, renamedId } from './rename';
 import {
     adapterOfKey,
     HISTORY_ADAPTERS,
@@ -23,6 +25,7 @@ import type {
     RollbackPlan,
     RunLogEntry,
     RunSummary,
+    AliasId,
 } from './types';
 
 /** Lines kept in the log of a run */
@@ -491,7 +494,13 @@ export class MigrationRunner {
                 result.errors.push({ code: 'draftDuplicate', id: draft.id });
             }
             draftIds.add(draft.id);
-            result.errors.push(...validateBasePath(draft.id));
+            // the target of a rename may also be below 0_userdata (EM-16)
+            const renameTarget = plan.renames?.some(r => renamedId(draft.id, r.to, r.to));
+            result.errors.push(
+                ...validateBasePath(draft.id).filter(
+                    e => !(renameTarget && e.code === 'basePathNotAlias' && /^0_userdata\.0\./.test(draft.id)),
+                ),
+            );
             const existing = await this.adapter.getForeignObjectAsync(draft.id);
             result.objects.push({ id: draft.id, action: existing ? 'exists' : 'create' });
             if (existing && existing.type !== draft.type) {
@@ -512,6 +521,17 @@ export class MigrationRunner {
             }
             for (const sub of await this.objectsBelow(id)) {
                 result.objects.push({ id: sub, action: 'delete' });
+            }
+        }
+        for (const r of plan.renames ?? []) {
+            if (!isValidId(r?.from) || !isValidId(r?.to)) {
+                result.errors.push({ code: 'invalidId', args: { value: String(r?.from ?? r?.to) } });
+                continue;
+            }
+            for (const id of r.deleteHistory ?? []) {
+                if (!isValidId(id) || !renamedId(id, r.from, r.from)) {
+                    result.errors.push({ code: 'invalidId', args: { value: String(id) } });
+                }
             }
         }
         phase('Objekte', `${plan.drafts?.length ?? 0}`);
@@ -810,7 +830,9 @@ export class MigrationRunner {
                 await this.applySettings(run);
                 await this.applyAliases(run);
                 await this.catchUp(run, ranges);
+                await this.applyRenames(run);
                 await this.deleteObjects(run);
+                await this.deleteRenamedHistory(run);
                 run.phase = 'finished';
                 run.status = 'done';
                 this.adapter.log.info(
@@ -868,6 +890,10 @@ export class MigrationRunner {
             for (const sub of await this.objectsBelow(id)) {
                 ids.add(sub);
             }
+        }
+        // renames: aliases and rooms/functions that are changed
+        if (plan.renames?.length) {
+            (await this.renameUsers(plan)).forEach(id => ids.add(id));
         }
         const sources = new Set<string>();
         plan.mappings?.forEach(m => {
@@ -931,6 +957,138 @@ export class MigrationRunner {
             );
             this.addLog(run, { code: 'logObjectsDeleted', args: { count: sorted.length } });
         }
+    }
+
+    /**
+     * Old → new ID of all renames of a plan
+     *
+     * @param plan - the plan
+     */
+    private renameMap(plan: MigrationPlan): (id: string) => string | undefined {
+        const steps = plan.renames ?? [];
+        return id => {
+            for (const r of steps) {
+                const n = renamedId(id, r.from, r.to);
+                if (n) {
+                    return n;
+                }
+            }
+            return undefined;
+        };
+    }
+
+    /**
+     * Aliases and rooms/functions that use an old ID of a rename (they are changed - backup)
+     *
+     * @param plan - the plan
+     */
+    private async renameUsers(plan: MigrationPlan): Promise<string[]> {
+        const map = this.renameMap(plan);
+        const ids: string[] = [];
+        if (plan.renames?.some(r => r.aliases !== false)) {
+            const aliases = await this.adapter.getForeignObjectsAsync('alias.*', 'state');
+            for (const [id, obj] of Object.entries(aliases)) {
+                if (renameAliasId((obj?.common as { alias?: { id?: AliasId } } | undefined)?.alias?.id, map)) {
+                    ids.push(id);
+                }
+            }
+        }
+        if (plan.renames?.some(r => r.enums !== false)) {
+            const enums = await this.adapter.getForeignObjectsAsync('enum.*', 'enum');
+            for (const [id, obj] of Object.entries(enums)) {
+                if (((obj?.common as ioBroker.EnumCommon | undefined)?.members ?? []).some(m => map(m))) {
+                    ids.push(id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * Renames (EM-16): the new objects exist and have the history - now the values, the aliases
+     * pointing to the old IDs and the rooms/functions
+     *
+     * @param run - the run
+     */
+    private async applyRenames(run: MigrationRun): Promise<void> {
+        for (const step of run.plan.renames ?? []) {
+            const map = (id: string): string | undefined => renamedId(id, step.from, step.to);
+            const deleted = (run.plan.deletes ?? []).some(d => !!renamedId(step.from, d, d));
+            let values = 0;
+            let aliases = 0;
+            let enums = 0;
+            if (step.value !== false) {
+                for (const id of await this.objectsBelow(step.from)) {
+                    const to = map(id);
+                    // an alias gets its value from its source - writing it would write the source
+                    const target = to ? await this.adapter.getForeignObjectAsync(to) : null;
+                    const isAlias = !!(target?.common as { alias?: unknown } | undefined)?.alias;
+                    const state =
+                        to && target?.type === 'state' && !isAlias ? await this.adapter.getForeignStateAsync(id) : null;
+                    if (to && state && state.val !== undefined) {
+                        await this.adapter.setForeignStateAsync(to, {
+                            val: state.val,
+                            ack: true,
+                            ts: state.ts,
+                            q: state.q,
+                        });
+                        values++;
+                    }
+                }
+            }
+            if (step.aliases !== false) {
+                const all = await this.adapter.getForeignObjectsAsync('alias.*', 'state');
+                for (const [id, obj] of Object.entries(all)) {
+                    const common = obj?.common as { alias?: { id?: AliasId } } | undefined;
+                    const next = renameAliasId(common?.alias?.id, map);
+                    if (next && common?.alias) {
+                        await this.adapter.setForeignObjectAsync(id, {
+                            ...obj,
+                            common: { ...obj.common, alias: { ...common.alias, id: next } },
+                        });
+                        aliases++;
+                    }
+                }
+            }
+            if (step.enums !== false) {
+                const all = await this.adapter.getForeignObjectsAsync('enum.*', 'enum');
+                for (const [id, obj] of Object.entries(all)) {
+                    const members = (obj?.common as ioBroker.EnumCommon | undefined)?.members ?? [];
+                    if (!members.some(m => map(m))) {
+                        continue;
+                    }
+                    // a kept old object stays a member - the new one comes in addition
+                    const next = [
+                        ...new Set(members.flatMap(m => (map(m) ? (deleted ? [map(m)!] : [m, map(m)!]) : [m]))),
+                    ];
+                    await this.adapter.setForeignObjectAsync(id, { ...obj, common: { ...obj.common, members: next } });
+                    enums++;
+                }
+            }
+            this.addLog(run, { code: 'logRenamed', args: { from: step.from, to: step.to, values, aliases, enums } });
+        }
+    }
+
+    /**
+     * History of the old IDs of renames, after the old objects were deleted - with a backup
+     * (Historie-Werkzeuge → Sicherungen)
+     *
+     * @param run - the run
+     */
+    private async deleteRenamedHistory(run: MigrationRun): Promise<void> {
+        const ids = (run.plan.renames ?? []).flatMap(r => r.deleteHistory ?? []);
+        if (!ids.length) {
+            return;
+        }
+        const dir = `history-backups/${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}-umbenennen`;
+        await deleteHistory(
+            this.backend,
+            { write: (path, data) => this.writeJson(path, data), read: path => this.readJson(path) },
+            ids,
+            {},
+            { backup: true, backupDir: dir, preview: false, log: text => this.adapter.log.info(`${run.id}: ${text}`) },
+        );
+        this.addLog(run, { code: 'logRenameHistoryDeleted', args: { count: ids.length, dir } });
     }
 
     private async createObjects(run: MigrationRun): Promise<void> {

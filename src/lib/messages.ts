@@ -28,10 +28,18 @@ export type MessageCode =
     | 'aliasTargetMissing'
     | 'invalidId'
     | 'invalidExpression'
+    | 'renameMissing'
+    | 'renameArea'
+    | 'renameInside'
+    | 'renameExists'
+    | 'renameType'
+    | 'renameDbName'
     // log of a run ("Schreiben")
     | 'logStart'
     | 'logObjects'
     | 'logObjectsDeleted'
+    | 'logRenamed'
+    | 'logRenameHistoryDeleted'
     | 'logTask'
     | 'logTaskProgress'
     | 'logNoHistory'
@@ -82,6 +90,16 @@ const en: Texts = {
     retentionDeletes:
         'The retention ({days} days) would delete migrated values - set another retention (e.g. 0 = keep forever)',
     aliasNotAlias: 'Only objects below alias.0 can get an alias.id',
+    renameMissing: '{id} does not exist',
+    renameArea:
+        '{id}: only objects below alias.0 or 0_userdata.0 can be renamed - objects of an adapter are created again by the adapter',
+    renameInside: '{id}: the new ID must not be the old ID or below it',
+    renameExists: '{id} exists already - choose another new ID',
+    renameType: '{id}: objects of type {type} can not be renamed',
+    renameDbName:
+        '{id} logs under the DB name {name} - the new object uses the same name, its history is not copied and not deleted',
+    logRenamed: 'Renamed: {from} → {to} ({values} values, {aliases} aliases, {enums} rooms/functions)',
+    logRenameHistoryDeleted: 'History of {count} old IDs deleted (backup: {dir})',
     aliasTargetMissing: 'The alias does not exist',
     invalidId: 'Invalid object ID "{value}"',
     invalidExpression: 'The formula "{value}" is not allowed: {reason}',
@@ -128,6 +146,16 @@ const de: Texts = {
     retentionDeletes:
         'Die Aufbewahrung ({days} Tage) würde migrierte Werte löschen – andere Aufbewahrung wählen (z. B. 0 = für immer)',
     aliasNotAlias: 'Nur Objekte unter alias.0 können eine alias.id bekommen',
+    renameMissing: '{id} gibt es nicht',
+    renameArea:
+        '{id}: nur Objekte unter alias.0 oder 0_userdata.0 lassen sich umbenennen – Objekte eines Adapters legt der Adapter wieder an',
+    renameInside: '{id}: die neue ID darf nicht die alte sein oder darunter liegen',
+    renameExists: '{id} gibt es schon – andere neue ID wählen',
+    renameType: '{id}: Objekte vom Typ {type} lassen sich nicht umbenennen',
+    renameDbName:
+        '{id} loggt unter dem DB-Namen {name} – das neue Objekt nutzt denselben Namen, die Historie wird weder kopiert noch gelöscht',
+    logRenamed: 'Umbenannt: {from} → {to} ({values} Werte, {aliases} Aliase, {enums} Räume/Funktionen)',
+    logRenameHistoryDeleted: 'Historie von {count} alten IDs gelöscht (Sicherung: {dir})',
     aliasTargetMissing: 'Den Alias gibt es nicht',
     invalidId: 'Ungültige Objekt-ID „{value}“',
     invalidExpression: 'Die Formel „{value}“ ist nicht erlaubt: {reason}',

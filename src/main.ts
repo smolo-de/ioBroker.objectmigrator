@@ -13,6 +13,7 @@ import { isAllowedSender } from './lib/access';
 import { isRunId, isValidId, MigrationRunner } from './lib/migration/MigrationRunner';
 import { findReferences, type RefSource } from './lib/refs/references';
 import type { MigrationPlan } from './lib/migration/types';
+import { buildRenamePlan, type RenameOptions } from './lib/migration/rename';
 import { HISTORY_ADAPTERS, instanceStatusMap, planSettings, type SettingsOptions } from './lib/settings/settings';
 import {
     deleteHistory,
@@ -415,6 +416,36 @@ class Objectmigrator extends utils.Adapter {
 
         // ---- "Prüfen" / "Schreiben" (06 §5)
         'plan.check': (msg: MigrationPlan) => this.runner!.check(msg),
+        // rename assistant (EM-16): what moves along, the plan for "Prüfen"/"Schreiben", the users in scripts/VIS
+        'rename.preview': async (msg: RenameOptions) => {
+            const from = String(msg?.from ?? '');
+            const to = String(msg?.to ?? '');
+            if (!isValidId(from) || !isValidId(to)) {
+                throw new Error('Invalid ID');
+            }
+            const objects: Record<string, ioBroker.Object> = {};
+            for (const root of [from, to]) {
+                const own = await this.getForeignObjectAsync(root);
+                if (own) {
+                    objects[root] = own;
+                }
+                for (const type of ['state', 'channel', 'device', 'folder'] as const) {
+                    Object.assign(objects, await this.getForeignObjectsAsync(`${root}.*`, type));
+                }
+            }
+            const users = {
+                ...(await this.getForeignObjectsAsync('alias.*', 'state')),
+                ...(await this.getForeignObjectsAsync('enum.*', 'enum')),
+            };
+            const preview = buildRenamePlan({ ...msg, from, to }, objects, users, this.backend!.instance);
+            const old = preview.objects.map(o => o.from);
+            const refs = old.length ? findReferences(old, await this.referenceSources()) : {};
+            // aliases and rooms are changed by the rename itself - the rest has to be changed by hand
+            const manual = Object.entries(refs).flatMap(([id, list]) =>
+                list.filter(r => r.kind !== 'alias' && r.kind !== 'enum').map(r => ({ id, ...r })),
+            );
+            return { ...preview, references: manual };
+        },
 
         // ---- history maintenance (HM-20..23): count, delete a period, thin, restore, adapters off
         'history.count': async (msg: { ids?: string[] }) => {
