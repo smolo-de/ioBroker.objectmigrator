@@ -29,6 +29,7 @@ var import_HistoryBackend = require("./lib/history/HistoryBackend");
 var import_access = require("./lib/access");
 var import_MigrationRunner = require("./lib/migration/MigrationRunner");
 var import_references = require("./lib/refs/references");
+var import_rename = require("./lib/migration/rename");
 var import_settings = require("./lib/settings/settings");
 var import_maintenance = require("./lib/history/maintenance");
 const PREVIEW_RANGES_MAX_AGE = 3e5;
@@ -341,6 +342,36 @@ class Objectmigrator extends utils.Adapter {
     },
     // ---- "Prüfen" / "Schreiben" (06 §5)
     "plan.check": (msg) => this.runner.check(msg),
+    // rename assistant (EM-16): what moves along, the plan for "Prüfen"/"Schreiben", the users in scripts/VIS
+    "rename.preview": async (msg) => {
+      var _a, _b;
+      const from = String((_a = msg == null ? void 0 : msg.from) != null ? _a : "");
+      const to = String((_b = msg == null ? void 0 : msg.to) != null ? _b : "");
+      if (!(0, import_MigrationRunner.isValidId)(from) || !(0, import_MigrationRunner.isValidId)(to)) {
+        throw new Error("Invalid ID");
+      }
+      const objects = {};
+      for (const root of [from, to]) {
+        const own = await this.getForeignObjectAsync(root);
+        if (own) {
+          objects[root] = own;
+        }
+        for (const type of ["state", "channel", "device", "folder"]) {
+          Object.assign(objects, await this.getForeignObjectsAsync(`${root}.*`, type));
+        }
+      }
+      const users = {
+        ...await this.getForeignObjectsAsync("alias.*", "state"),
+        ...await this.getForeignObjectsAsync("enum.*", "enum")
+      };
+      const preview = (0, import_rename.buildRenamePlan)({ ...msg, from, to }, objects, users, this.backend.instance);
+      const old = preview.objects.map((o) => o.from);
+      const refs = old.length ? (0, import_references.findReferences)(old, await this.referenceSources()) : {};
+      const manual = Object.entries(refs).flatMap(
+        ([id, list]) => list.filter((r) => r.kind !== "alias" && r.kind !== "enum").map((r) => ({ id, ...r }))
+      );
+      return { ...preview, references: manual };
+    },
     // ---- history maintenance (HM-20..23): count, delete a period, thin, restore, adapters off
     "history.count": async (msg) => {
       const ids = idList(msg == null ? void 0 : msg.ids);

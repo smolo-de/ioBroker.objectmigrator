@@ -31,6 +31,8 @@ var import_createMode = require("../alias/createMode");
 var import_merge = require("../history/merge");
 var import_transfer = require("../history/transfer");
 var import_messages = require("../messages");
+var import_maintenance = require("../history/maintenance");
+var import_rename = require("./rename");
 var import_settings = require("../settings/settings");
 const MAX_LOG = 5e3;
 const LOG_PROGRESS_MS = 1e4;
@@ -357,7 +359,7 @@ class MigrationRunner {
    * @param options.fresh - do not use cached history ranges
    */
   async check(plan, options = {}) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M, _N, _O;
     const t0 = Date.now();
     let tPhase = t0;
     const phase = (name, detail = "") => {
@@ -393,7 +395,12 @@ class MigrationRunner {
         result.errors.push({ code: "draftDuplicate", id: draft.id });
       }
       draftIds.add(draft.id);
-      result.errors.push(...(0, import_createMode.validateBasePath)(draft.id));
+      const renameTarget = (_j = plan.renames) == null ? void 0 : _j.some((r) => (0, import_rename.renamedId)(draft.id, r.to, r.to));
+      result.errors.push(
+        ...(0, import_createMode.validateBasePath)(draft.id).filter(
+          (e) => !(renameTarget && e.code === "basePathNotAlias" && /^0_userdata\.0\./.test(draft.id))
+        )
+      );
       const existing = await this.adapter.getForeignObjectAsync(draft.id);
       result.objects.push({ id: draft.id, action: existing ? "exists" : "create" });
       if (existing && existing.type !== draft.type) {
@@ -404,7 +411,7 @@ class MigrationRunner {
         result.warnings.push({ code: "draftNoSource", id: draft.id });
       }
     }
-    for (const id of (_j = plan.deletes) != null ? _j : []) {
+    for (const id of (_k = plan.deletes) != null ? _k : []) {
       if (!isValidId(id)) {
         result.errors.push({ code: "invalidId", args: { value: String(id) } });
         continue;
@@ -413,10 +420,21 @@ class MigrationRunner {
         result.objects.push({ id: sub, action: "delete" });
       }
     }
-    phase("Objekte", `${(_l = (_k = plan.drafts) == null ? void 0 : _k.length) != null ? _l : 0}`);
+    for (const r of (_l = plan.renames) != null ? _l : []) {
+      if (!isValidId(r == null ? void 0 : r.from) || !isValidId(r == null ? void 0 : r.to)) {
+        result.errors.push({ code: "invalidId", args: { value: String((_m = r == null ? void 0 : r.from) != null ? _m : r == null ? void 0 : r.to) } });
+        continue;
+      }
+      for (const id of (_n = r.deleteHistory) != null ? _n : []) {
+        if (!isValidId(id) || !(0, import_rename.renamedId)(id, r.from, r.from)) {
+          result.errors.push({ code: "invalidId", args: { value: String(id) } });
+        }
+      }
+    }
+    phase("Objekte", `${(_p = (_o = plan.drafts) == null ? void 0 : _o.length) != null ? _p : 0}`);
     const instances = await this.instanceStatus();
     const enums = await this.adapter.getForeignObjectsAsync("enum.*", "enum");
-    for (const mapping of (_m = plan.mappings) != null ? _m : []) {
+    for (const mapping of (_q = plan.mappings) != null ? _q : []) {
       const source = mapping.sourceId ? await this.adapter.getForeignObjectAsync(mapping.sourceId) : { common: {} };
       if (!source) {
         result.errors.push({
@@ -426,7 +444,7 @@ class MigrationRunner {
         });
         continue;
       }
-      const target = (_o = await this.adapter.getForeignObjectAsync(mapping.targetId)) != null ? _o : (_n = plan.drafts) == null ? void 0 : _n.find((d) => d.id === mapping.targetId);
+      const target = (_s = await this.adapter.getForeignObjectAsync(mapping.targetId)) != null ? _s : (_r = plan.drafts) == null ? void 0 : _r.find((d) => d.id === mapping.targetId);
       if (!target) {
         result.errors.push({ code: "targetMissing", id: mapping.targetId });
         continue;
@@ -436,11 +454,11 @@ class MigrationRunner {
         ...mapping.options
       });
       result.warnings.push(...settingsPlan.warnings.map((w) => ({ ...w, id: mapping.targetId })));
-      const enumChanges = mapping.enums === false || !mapping.sourceId ? [] : (0, import_settings.planEnums)(enums, mapping.sourceId, mapping.targetId, ((_p = mapping.options) == null ? void 0 : _p.sourceMode) === "remove");
+      const enumChanges = mapping.enums === false || !mapping.sourceId ? [] : (0, import_settings.planEnums)(enums, mapping.sourceId, mapping.targetId, ((_t = mapping.options) == null ? void 0 : _t.sourceMode) === "remove");
       result.settings.push({ ...mapping, plan: settingsPlan, enumChanges });
     }
-    phase("Einstellungen", `${(_r = (_q = plan.mappings) == null ? void 0 : _q.length) != null ? _r : 0}`);
-    for (const update of (_s = plan.aliases) != null ? _s : []) {
+    phase("Einstellungen", `${(_v = (_u = plan.mappings) == null ? void 0 : _u.length) != null ? _v : 0}`);
+    for (const update of (_w = plan.aliases) != null ? _w : []) {
       if (!update.targetId.startsWith("alias.")) {
         result.errors.push({ code: "aliasNotAlias", id: update.targetId });
         continue;
@@ -458,12 +476,12 @@ class MigrationRunner {
         to: update.alias
       });
     }
-    phase("Aliase", `${(_u = (_t = plan.aliases) == null ? void 0 : _t.length) != null ? _u : 0}`);
-    if ((_v = plan.dbNames) == null ? void 0 : _v.length) {
+    phase("Aliase", `${(_y = (_x = plan.aliases) == null ? void 0 : _x.length) != null ? _y : 0}`);
+    if ((_z = plan.dbNames) == null ? void 0 : _z.length) {
       result.dbNames = [];
       for (const n of plan.dbNames) {
         const obj = await this.adapter.getForeignObjectAsync(n.id);
-        const custom = (_x = (_w = obj == null ? void 0 : obj.common) == null ? void 0 : _w.custom) == null ? void 0 : _x[n.instance];
+        const custom = (_B = (_A = obj == null ? void 0 : obj.common) == null ? void 0 : _A.custom) == null ? void 0 : _B[n.instance];
         if (!custom) {
           result.errors.push({ code: "dbNameNoSettings", id: n.id, args: { instance: n.instance } });
           continue;
@@ -488,16 +506,16 @@ class MigrationRunner {
       }
     }
     phase("DB-Namen");
-    if (((_y = plan.tasks) != null ? _y : []).length) {
+    if (((_C = plan.tasks) != null ? _C : []).length) {
       this.adapter.log.info(
         `Pr\xFCfen: lese die Historie von ${this.backend.instance} (Zeitraum und Anzahl je Datenpunkt)`
       );
     }
-    if (((_A = (_z = plan.tasks) == null ? void 0 : _z.length) != null ? _A : 0) > 0 && !result.historyAlive) {
+    if (((_E = (_D = plan.tasks) == null ? void 0 : _D.length) != null ? _E : 0) > 0 && !result.historyAlive) {
       result.errors.push({ code: "historyNotRunning", args: { instance: this.backend.instance } });
     }
-    const targetIds = [...new Set(((_B = plan.tasks) != null ? _B : []).map((t) => t.target))];
-    const sourceIds = [...new Set(((_C = plan.tasks) != null ? _C : []).flatMap((t) => t.sources.map((s) => s.id)))].filter(
+    const targetIds = [...new Set(((_F = plan.tasks) != null ? _F : []).map((t) => t.target))];
+    const sourceIds = [...new Set(((_G = plan.tasks) != null ? _G : []).flatMap((t) => t.sources.map((s) => s.id)))].filter(
       (id) => !targetIds.includes(id)
     );
     const rangeIds = [...targetIds, ...sourceIds];
@@ -508,7 +526,7 @@ class MigrationRunner {
       );
     };
     this.backend.lastFallback = void 0;
-    const ranges = result.historyAlive && ((_D = plan.tasks) == null ? void 0 : _D.length) ? {
+    const ranges = result.historyAlive && ((_H = plan.tasks) == null ? void 0 : _H.length) ? {
       ...await this.backend.getRanges(
         sourceIds,
         options.fresh ? SOURCE_RANGES_MAX_AGE : CHECK_RANGES_MAX_AGE,
@@ -531,7 +549,7 @@ class MigrationRunner {
       );
     }
     const targets = /* @__PURE__ */ new Set();
-    for (const task of (_E = plan.tasks) != null ? _E : []) {
+    for (const task of (_I = plan.tasks) != null ? _I : []) {
       if (targets.has(task.target)) {
         result.errors.push({ code: "taskTargetTwice", id: task.target });
       }
@@ -557,11 +575,11 @@ class MigrationRunner {
             return `${s.id} (${(_b2 = (_a2 = ranges[s.id]) == null ? void 0 : _a2.count) != null ? _b2 : 0})`;
           }).join(
             ", "
-          )}: ca. ${estimate.total} Werte zu \xFCbertragen, am Ziel schon ${(_G = (_F = ranges[task.target]) == null ? void 0 : _F.count) != null ? _G : 0}`
+          )}: ca. ${estimate.total} Werte zu \xFCbertragen, am Ziel schon ${(_K = (_J = ranges[task.target]) == null ? void 0 : _J.count) != null ? _K : 0}`
         );
       }
       const settings = result.settings.find((m) => m.targetId === task.target);
-      const retention = Number((_I = (_H = settings == null ? void 0 : settings.plan.targetCustom[this.backend.instance]) == null ? void 0 : _H.retention) != null ? _I : 0);
+      const retention = Number((_M = (_L = settings == null ? void 0 : settings.plan.targetCustom[this.backend.instance]) == null ? void 0 : _L.retention) != null ? _M : 0);
       if (retention > 0) {
         entry.retention = retention;
         const oldest = Math.min(...entry.sources.map((s) => {
@@ -579,7 +597,7 @@ class MigrationRunner {
       result.history.push(entry);
     }
     result.ok = result.errors.length === 0;
-    phase("Historie", `${(_K = (_J = plan.tasks) == null ? void 0 : _J.length) != null ? _K : 0}`);
+    phase("Historie", `${(_O = (_N = plan.tasks) == null ? void 0 : _N.length) != null ? _O : 0}`);
     this.adapter.log.info(
       `Pr\xFCfen fertig in ${Date.now() - t0} ms: ${result.errors.length} Fehler, ${result.warnings.length} Warnungen`
     );
@@ -679,7 +697,9 @@ class MigrationRunner {
         await this.applySettings(run);
         await this.applyAliases(run);
         await this.catchUp(run, ranges);
+        await this.applyRenames(run);
         await this.deleteObjects(run);
+        await this.deleteRenamedHistory(run);
         run.phase = "finished";
         run.status = "done";
         this.adapter.log.info(
@@ -727,7 +747,7 @@ class MigrationRunner {
    * @param plan - the plan of the editor
    */
   async backupObjects(plan) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
     const ids = /* @__PURE__ */ new Set();
     (_a = plan.drafts) == null ? void 0 : _a.forEach((d) => ids.add(d.id));
     (_b = plan.aliases) == null ? void 0 : _b.forEach((a) => ids.add(a.targetId));
@@ -737,8 +757,11 @@ class MigrationRunner {
         ids.add(sub);
       }
     }
+    if ((_e = plan.renames) == null ? void 0 : _e.length) {
+      (await this.renameUsers(plan)).forEach((id) => ids.add(id));
+    }
     const sources = /* @__PURE__ */ new Set();
-    (_e = plan.mappings) == null ? void 0 : _e.forEach((m) => {
+    (_f = plan.mappings) == null ? void 0 : _f.forEach((m) => {
       var _a2;
       if (m.sourceId) {
         ids.add(m.sourceId);
@@ -749,12 +772,12 @@ class MigrationRunner {
     });
     const backup = {};
     for (const id of ids) {
-      backup[id] = (_f = await this.adapter.getForeignObjectAsync(id)) != null ? _f : null;
+      backup[id] = (_g = await this.adapter.getForeignObjectAsync(id)) != null ? _g : null;
     }
-    if ((_g = plan.mappings) == null ? void 0 : _g.some((m) => m.enums !== false)) {
+    if ((_h = plan.mappings) == null ? void 0 : _h.some((m) => m.enums !== false)) {
       const enums = await this.adapter.getForeignObjectsAsync("enum.*", "enum");
       for (const [id, obj] of Object.entries(enums)) {
-        const members = (_i = (_h = obj == null ? void 0 : obj.common) == null ? void 0 : _h.members) != null ? _i : [];
+        const members = (_j = (_i = obj == null ? void 0 : obj.common) == null ? void 0 : _i.members) != null ? _j : [];
         if (members.some((m) => sources.has(m))) {
           backup[id] = obj;
         }
@@ -798,6 +821,138 @@ class MigrationRunner {
       );
       this.addLog(run, { code: "logObjectsDeleted", args: { count: sorted.length } });
     }
+  }
+  /**
+   * Old → new ID of all renames of a plan
+   *
+   * @param plan - the plan
+   */
+  renameMap(plan) {
+    var _a;
+    const steps = (_a = plan.renames) != null ? _a : [];
+    return (id) => {
+      for (const r of steps) {
+        const n = (0, import_rename.renamedId)(id, r.from, r.to);
+        if (n) {
+          return n;
+        }
+      }
+      return void 0;
+    };
+  }
+  /**
+   * Aliases and rooms/functions that use an old ID of a rename (they are changed - backup)
+   *
+   * @param plan - the plan
+   */
+  async renameUsers(plan) {
+    var _a, _b, _c, _d, _e, _f;
+    const map = this.renameMap(plan);
+    const ids = [];
+    if ((_a = plan.renames) == null ? void 0 : _a.some((r) => r.aliases !== false)) {
+      const aliases = await this.adapter.getForeignObjectsAsync("alias.*", "state");
+      for (const [id, obj] of Object.entries(aliases)) {
+        if ((0, import_rename.renameAliasId)((_c = (_b = obj == null ? void 0 : obj.common) == null ? void 0 : _b.alias) == null ? void 0 : _c.id, map)) {
+          ids.push(id);
+        }
+      }
+    }
+    if ((_d = plan.renames) == null ? void 0 : _d.some((r) => r.enums !== false)) {
+      const enums = await this.adapter.getForeignObjectsAsync("enum.*", "enum");
+      for (const [id, obj] of Object.entries(enums)) {
+        if (((_f = (_e = obj == null ? void 0 : obj.common) == null ? void 0 : _e.members) != null ? _f : []).some((m) => map(m))) {
+          ids.push(id);
+        }
+      }
+    }
+    return ids;
+  }
+  /**
+   * Renames (EM-16): the new objects exist and have the history - now the values, the aliases
+   * pointing to the old IDs and the rooms/functions
+   *
+   * @param run - the run
+   */
+  async applyRenames(run) {
+    var _a, _b, _c, _d, _e, _f;
+    for (const step of (_a = run.plan.renames) != null ? _a : []) {
+      const map = (id) => (0, import_rename.renamedId)(id, step.from, step.to);
+      const deleted = ((_b = run.plan.deletes) != null ? _b : []).some((d) => !!(0, import_rename.renamedId)(step.from, d, d));
+      let values = 0;
+      let aliases = 0;
+      let enums = 0;
+      if (step.value !== false) {
+        for (const id of await this.objectsBelow(step.from)) {
+          const to = map(id);
+          const target = to ? await this.adapter.getForeignObjectAsync(to) : null;
+          const isAlias = !!((_c = target == null ? void 0 : target.common) == null ? void 0 : _c.alias);
+          const state = to && (target == null ? void 0 : target.type) === "state" && !isAlias ? await this.adapter.getForeignStateAsync(id) : null;
+          if (to && state && state.val !== void 0) {
+            await this.adapter.setForeignStateAsync(to, {
+              val: state.val,
+              ack: true,
+              ts: state.ts,
+              q: state.q
+            });
+            values++;
+          }
+        }
+      }
+      if (step.aliases !== false) {
+        const all = await this.adapter.getForeignObjectsAsync("alias.*", "state");
+        for (const [id, obj] of Object.entries(all)) {
+          const common = obj == null ? void 0 : obj.common;
+          const next = (0, import_rename.renameAliasId)((_d = common == null ? void 0 : common.alias) == null ? void 0 : _d.id, map);
+          if (next && (common == null ? void 0 : common.alias)) {
+            await this.adapter.setForeignObjectAsync(id, {
+              ...obj,
+              common: { ...obj.common, alias: { ...common.alias, id: next } }
+            });
+            aliases++;
+          }
+        }
+      }
+      if (step.enums !== false) {
+        const all = await this.adapter.getForeignObjectsAsync("enum.*", "enum");
+        for (const [id, obj] of Object.entries(all)) {
+          const members = (_f = (_e = obj == null ? void 0 : obj.common) == null ? void 0 : _e.members) != null ? _f : [];
+          if (!members.some((m) => map(m))) {
+            continue;
+          }
+          const next = [
+            ...new Set(members.flatMap((m) => map(m) ? deleted ? [map(m)] : [m, map(m)] : [m]))
+          ];
+          await this.adapter.setForeignObjectAsync(id, { ...obj, common: { ...obj.common, members: next } });
+          enums++;
+        }
+      }
+      this.addLog(run, { code: "logRenamed", args: { from: step.from, to: step.to, values, aliases, enums } });
+    }
+  }
+  /**
+   * History of the old IDs of renames, after the old objects were deleted - with a backup
+   * (Historie-Werkzeuge → Sicherungen)
+   *
+   * @param run - the run
+   */
+  async deleteRenamedHistory(run) {
+    var _a;
+    const ids = ((_a = run.plan.renames) != null ? _a : []).flatMap((r) => {
+      var _a2;
+      return (_a2 = r.deleteHistory) != null ? _a2 : [];
+    });
+    if (!ids.length) {
+      return;
+    }
+    const dir = `history-backups/${(/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace(/[:T]/g, "-")}-umbenennen`;
+    await (0, import_maintenance.deleteHistory)(
+      this.backend,
+      { write: (path, data) => this.writeJson(path, data), read: (path) => this.readJson(path) },
+      ids,
+      {},
+      { backup: true, backupDir: dir, preview: false, log: (text) => this.adapter.log.info(`${run.id}: ${text}`) }
+    );
+    this.addLog(run, { code: "logRenameHistoryDeleted", args: { count: ids.length, dir } });
   }
   async createObjects(run) {
     var _a;
