@@ -15,6 +15,8 @@ import {
     MenuItem,
     Select,
     Snackbar,
+    SvgIcon,
+    type SvgIconProps,
     Switch,
     TextField,
     Tooltip,
@@ -91,6 +93,8 @@ import {
     type ObjInfo,
     type Row,
     type TreeNode,
+    parseValueQuery,
+    valueMatches,
 } from './model';
 
 const GUTTER = 150;
@@ -194,10 +198,14 @@ function useTreeSide(
     session?: TreeSession,
     whole?: WholeTree,
     favoritesKey = '',
+    values: Record<string, ioBroker.State | null> = {},
 ) {
     const [objects, setObjects] = React.useState<Record<string, ObjInfo>>({});
     const [expanded, setExpanded] = React.useState<Set<string>>(new Set());
     const [filter, setFilter] = React.useState(session?.filter ?? '');
+    /** value filter: `>20`, `true`, … - only states with a matching value (and their parents) */
+    const [valueFilter, setValueFilter] = React.useState(session?.valueFilter ?? '');
+    const valueQuery = React.useMemo(() => parseValueQuery(valueFilter), [valueFilter]);
     const [onlySettings, setOnlySettings] = React.useState(session?.onlySettings ?? false);
     /** favorite nodes (ME-22) - remembered per browser and tree side */
     const [favorites, setFavorites] = React.useState<Set<string>>(() => {
@@ -233,6 +241,15 @@ function useTreeSide(
         setOnlyFavorites(on);
         try {
             window.localStorage.setItem(`${favoritesKey}.only`, on ? '1' : '0');
+        } catch {
+            // only not remembered
+        }
+    };
+    const clearFavorites = (): void => {
+        setFavorites(new Set());
+        switchOnlyFavorites(false);
+        try {
+            window.localStorage.setItem(favoritesKey, '[]');
         } catch {
             // only not remembered
         }
@@ -393,9 +410,10 @@ function useTreeSide(
         const text = filter.trim().toLowerCase();
         const lang = language();
         const fn =
-            text || onlySettings
+            text || onlySettings || valueQuery
                 ? (node: TreeNode): boolean =>
                       (!onlySettings || hasSettings(node)) &&
+                      (!valueQuery || (node.type === 'state' && valueMatches(values[node.id], valueQuery))) &&
                       (!text ||
                           node.id.toLowerCase().includes(text) ||
                           nodeName(node, lang).toLowerCase().includes(text))
@@ -425,7 +443,8 @@ function useTreeSide(
         return flatten(tree, new Set([...expanded, '']), fn)
             .slice(1)
             .map(r => ({ ...r, depth: r.depth - 1 }));
-    }, [tree, expanded, filter, onlySettings, root, all, onlyFavorites, favorites]);
+        // values only matter while the value filter is on
+    }, [tree, expanded, filter, onlySettings, root, all, onlyFavorites, favorites, valueQuery, valueQuery && values]);
     // scroll position of the last visit, as soon as the rows are there - or the object to reveal
     React.useLayoutEffect(() => {
         const el = scrollRef.current;
@@ -479,6 +498,22 @@ function useTreeSide(
         setExpanded,
         filter,
         setFilter,
+        valueFilter,
+        setValueFilter,
+        clearFavorites,
+        /** opens every loaded node below the root (or below the favorites) */
+        expandAll: (): void => {
+            const ids: string[] = [];
+            const walk = (n: TreeNode): void => {
+                if (n.children.length) {
+                    ids.push(n.id);
+                    n.children.forEach(walk);
+                }
+            };
+            walk(tree);
+            setExpanded(new Set(ids));
+        },
+        collapseAll: (): void => setExpanded(new Set()),
         onlySettings,
         setOnlySettings,
         favorites,
@@ -519,6 +554,78 @@ function useTreeSide(
             }),
     };
 }
+
+/**
+ * Closed folder like in the object browser of the admin
+ *
+ * @param props - icon props
+ */
+function FolderIcon(props: SvgIconProps): React.JSX.Element {
+    return (
+        <SvgIcon {...props}>
+            <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" />
+        </SvgIcon>
+    );
+}
+
+/**
+ * Open folder like in the object browser of the admin
+ *
+ * @param props - icon props
+ */
+function FolderOpenIcon(props: SvgIconProps): React.JSX.Element {
+    return (
+        <SvgIcon {...props}>
+            <path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8l16 0v10z" />
+        </SvgIcon>
+    );
+}
+
+/**
+ * Text field with ✕ to clear it (Esc clears it too)
+ *
+ * @param props - field props
+ * @param props.label - label
+ * @param props.value - text
+ * @param props.onChange - new text
+ * @param props.placeholder - placeholder
+ */
+const ClearableField = React.forwardRef<
+    HTMLDivElement,
+    { label: string; value: string; onChange: (v: string) => void; placeholder?: string }
+>(function ClearableField(props, ref) {
+    const { label, value, onChange, placeholder, ...rest } = props;
+    return (
+        <TextField
+            {...rest}
+            ref={ref}
+            size="small"
+            sx={{ flex: 1, minWidth: 0 }}
+            label={label}
+            placeholder={placeholder}
+            value={value}
+            onChange={e => onChange(e.target.value)}
+            onKeyDown={e => e.key === 'Escape' && onChange('')}
+            slotProps={{
+                input: {
+                    endAdornment: (
+                        <InputAdornment position="end">
+                            <IconButton
+                                size="small"
+                                edge="end"
+                                title={t('filterClear')}
+                                disabled={!value}
+                                onClick={() => onChange('')}
+                            >
+                                ✕
+                            </IconButton>
+                        </InputAdornment>
+                    ),
+                },
+            }}
+        />
+    );
+});
 
 /**
  * Root selection with suggestions (ME-02)
@@ -714,7 +821,15 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
         () => ({ namespaces: rootChoices, linked: [...linkedSources] }),
         [rootChoices, linkedSources],
     );
-    const left = useTreeSide(socket, state.sourceRoot, [], session?.left, wholeTree, 'objectmigrator.favorites.source');
+    const left = useTreeSide(
+        socket,
+        state.sourceRoot,
+        [],
+        session?.left,
+        wholeTree,
+        'objectmigrator.favorites.source',
+        values,
+    );
     const right = useTreeSide(
         socket,
         state.targetRoot,
@@ -722,6 +837,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
         session?.right,
         undefined,
         'objectmigrator.favorites.target',
+        values,
     );
 
     const fail = (e: unknown): void => setToast({ text: (e as Error).message ?? String(e), severity: 'error' });
@@ -957,6 +1073,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
             root,
             expanded: [...side.expanded],
             filter: side.filter,
+            valueFilter: side.valueFilter,
             onlySettings: side.onlySettings,
             // the state, not the element: when the iframe is removed there is no layout any more
             scroll: side.scroll,
@@ -1738,6 +1855,24 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                             </Button>
                         </>
                     )}
+                    <Tooltip title={t('collapseAll')}>
+                        <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={tree.collapseAll}
+                        >
+                            <FolderIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
+                    <Tooltip title={t('expandAll')}>
+                        <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={tree.expandAll}
+                        >
+                            <FolderOpenIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
                 </div>
                 <div className="om-tree-tools">
                     <Tooltip title={t('upLevel')}>
@@ -1772,36 +1907,26 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                                 : v !== ALL_OBJECTS && editor.update(s => ({ ...s, targetRoot: v }))
                         }
                     />
-                    <TextField
-                        size="small"
-                        sx={{ width: 140 }}
-                        label={t('filter')}
-                        value={tree.filter}
-                        onChange={e => tree.setFilter(e.target.value)}
-                        onKeyDown={e => e.key === 'Escape' && tree.setFilter('')}
-                        slotProps={{
-                            input: {
-                                endAdornment: tree.filter ? (
-                                    <InputAdornment position="end">
-                                        <IconButton
-                                            size="small"
-                                            edge="end"
-                                            title={t('filterClear')}
-                                            onClick={() => tree.setFilter('')}
-                                        >
-                                            ✕
-                                        </IconButton>
-                                    </InputAdornment>
-                                ) : undefined,
-                            },
-                        }}
-                    />
                     <Tooltip title={tree.favorites.size ? t('onlyFavorites') : t('noFavorites')}>
                         <span
                             className={`om-fav-switch ${tree.onlyFavorites && tree.favorites.size ? 'om-fav-on' : ''}`}
                             onClick={() => tree.favorites.size && tree.switchOnlyFavorites(!tree.onlyFavorites)}
                         >
                             {tree.onlyFavorites && tree.favorites.size ? '★' : '☆'}
+                        </span>
+                    </Tooltip>
+                    <Tooltip title={t('clearFavorites')}>
+                        <span>
+                            <IconButton
+                                size="small"
+                                disabled={!tree.favorites.size}
+                                onClick={() =>
+                                    window.confirm(t('clearFavoritesAsk', { n: tree.favorites.size })) &&
+                                    tree.clearFavorites()
+                                }
+                            >
+                                🗑
+                            </IconButton>
                         </span>
                     </Tooltip>
                     {side === 'source' && (
@@ -1819,6 +1944,21 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                             />
                         </Tooltip>
                     )}
+                </div>
+                <div className="om-tree-tools om-tree-tools2">
+                    <ClearableField
+                        label={t('filterNameId')}
+                        value={tree.filter}
+                        onChange={tree.setFilter}
+                    />
+                    <Tooltip title={t('valueFilterHelp')}>
+                        <ClearableField
+                            label={t('valueFilter')}
+                            placeholder=">20, true, …"
+                            value={tree.valueFilter}
+                            onChange={tree.setValueFilter}
+                        />
+                    </Tooltip>
                 </div>
             </div>
         );

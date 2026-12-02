@@ -26,7 +26,7 @@ rechts daneben die Sprache **DE/EN**.
 
 | Bereich | Inhalt |
 |---|---|
-| **Quelle** (links) | Objektbaum ab einer frei wählbaren Wurzel oder **„Alle Objekte“** (ganzer Objektbaum; eine Adapter-Instanz wird erst beim Aufklappen geladen). „↑“ geht eine Ebene hoch, über einer Instanz zu „Alle Objekte“; beim Darüberfahren erscheint an jedem Knoten „⤓ als Wurzel“ (oder Doppelklick). Strg/Shift-Klick markiert mehrere Objekte |
+| **Quelle** (links) | Objektbaum ab einem frei wählbaren Knoten („Anzeigen ab“) oder **„Alle Objekte“** (ganzer Objektbaum; eine Adapter-Instanz wird erst beim Aufklappen geladen). „↑“ geht eine Ebene hoch, über einer Instanz zu „Alle Objekte“; beim Darüberfahren erscheint an jedem Knoten „⤓ hier anzeigen ab“ (oder Doppelklick). Strg/Shift-Klick markiert mehrere Objekte |
 | **Linien** (Mitte) | Verknüpfungen Quelle → Ziel. Grün = passt, orange = andere Einheit/Rolle, rot = anderer Typ, grau = migriert, grau gestrichelt = eingelesen und unverändert, gepunktet mit Pfeil = Schreib-ID (der Alias schreibt dorthin). Bei zugeklappten Knoten gebündelt mit Anzahl. Ist eine Zeile markiert, werden ihre Linien hervorgehoben (bei einem Knoten: die der Werte darunter) und die übrigen blasser; **Esc** oder ein zweiter Klick auf die Zeile hebt die Auswahl auf. Über den Linien: Schalter **„Alle Verbindungen“** (aus: bei einer Auswahl sind nur deren Linien zu sehen), **„↔ Read State/Write State/Individuell“** (was das Ziehen auf einen Alias setzt, siehe unten) und **„? Linien“** mit der Erklärung aller Linienarten und Markierungen |
 | **Ziel** (rechts) | Zielbaum mit Entwürfen (kursiv, „Entwurf“) und vorhandenen Objekten. „✎ geändert“ markiert vorhandene Objekte mit offenen Änderungen |
 | **Eigenschaften** | Details der markierten Zeile; oben rechts ★ als Vorlage speichern und 🗑 aus dem Entwurf entfernen |
@@ -35,7 +35,7 @@ Die Breite der Bereiche lässt sich an den Trennern verschieben.
 
 ## Ablauf
 
-1. **Quelle wählen:** links die Wurzel setzen, z. B. die Instanz des alten Adapters.
+1. **Quelle wählen:** links „Anzeigen ab“ setzen, z. B. die Instanz des alten Adapters.
 2. **Erstellungsmodus:** Basispfad festlegen (z. B. `alias.0.Geraete.Thermostat`) → „Spiegeln“.
    Die Struktur wird als Entwurf angelegt. Mit markierten Objekten links wird nur die Auswahl
    gespiegelt. Unter **„Verknüpfen“** wählst du, welche gespiegelten Werte gleich eine Linie zu ihrer
@@ -169,7 +169,7 @@ sollen künftig vom neuen Adapter kommen:
    markieren und auf das Gerät ziehen. Bei beiden „Einstellungen an der Quelle: deaktivieren“ – dann
    ziehen Historie und lovelace-Entität zum Alias um.
 2. **Schreiben**: Der Alias bekommt die ganze alte Historie und loggt selbst weiter.
-3. Danach (oder gleich vor dem ersten Schreiben) links die Wurzel auf den neuen Adapter stellen und
+3. Danach (oder gleich vor dem ersten Schreiben) links „Anzeigen ab“ auf den neuen Adapter stellen und
    dessen Werte (`local_temperature`, `pi_heating_demand`) auf dieselben Alias-Werte ziehen. Der
    Alias liest standardmäßig die **zuletzt verknüpfte** Quelle.
 4. **Schreiben**: Der Alias zeigt jetzt auf den neuen Adapter, Historie und Dashboard bleiben, neue
@@ -179,8 +179,8 @@ sollen künftig vom neuen Adapter kommen:
 
 Ein Alias-Gerät, das es schon gibt (von Hand angelegt oder aus einem früheren Lauf), lässt sich in den
 Editor holen: das Symbol **⇠** rechts in der Zeile (oder „⇠ einlesen“ im Panel) – an jedem Knoten,
-unter dem es noch nicht eingelesene Zuordnungen gibt, auch an der Wurzel und an einzelnen Werten. Jede `alias.id` wird zur Linie zu ihrer Quelle.
-Links werden die Quellen aufgeklappt; liegen sie außerhalb der linken Wurzel, wird die Wurzel so weit
+unter dem es noch nicht eingelesene Zuordnungen gibt, auch am obersten Knoten und an einzelnen Werten. Jede `alias.id` wird zur Linie zu ihrer Quelle.
+Links werden die Quellen aufgeklappt; liegen sie außerhalb von „Anzeigen ab“ links, wird „Anzeigen ab“ so weit
 erweitert, dass alle zu sehen sind – bei Quellen in mehreren Adaptern bis **„Alle Objekte“**:
 
 - **gestrichelt grau** = eingelesen und unverändert – „Schreiben“ macht dafür nichts
@@ -196,7 +196,7 @@ Umrechnung ändern, Verknüpfung lösen. Die Linie wird dann normal gezeichnet, 
 Änderung. Im Panel eines Alias steht immer, worauf er gerade zeigt.
 
 **Zurücknehmen:** Direkt nach dem Einlesen bietet die Meldung **„Rückgängig“** an (auch die erweiterte
-linke Wurzel wird zurückgesetzt). Später das Symbol **↶** in der Zeile (an jedem Wert und Knoten mit eingelesenen Zuordnungen) oder
+„Anzeigen ab“ links wird zurückgesetzt). Später das Symbol **↶** in der Zeile (an jedem Wert und Knoten mit eingelesenen Zuordnungen) oder
 „↶ Einlesen zurücknehmen“ im Panel:
 Die eingelesenen Zuordnungen dort und darunter verlassen den Plan wieder. Seitdem geänderte bleiben
 (die Meldung nennt ihre Anzahl) – sie lassen sich einzeln lösen (Linie auswählen, Entf). Strg+Z

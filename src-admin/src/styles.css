@@ -50,6 +50,9 @@ body,
 .om-tree-tools {
     margin-top: 6px;
 }
+.om-tree-tools2 {
+    margin-top: 8px;
+}
 .om-tree-box {
     position: relative;
     min-height: 0;

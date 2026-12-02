@@ -1419,3 +1419,51 @@ export function plannedCustom(
     }
     return Object.keys(custom).length ? custom : undefined;
 }
+
+/** Value filter of the tree: `>20`, `<=5`, `=true` or a part of the value */
+export interface ValueQuery {
+    /** comparison, none: the value contains the text */
+    op?: '>' | '<' | '>=' | '<=' | '=';
+    /** text to compare with, lower case */
+    text: string;
+}
+
+/**
+ * Reads the value filter
+ *
+ * @param input - text of the user
+ */
+export function parseValueQuery(input: string): ValueQuery | undefined {
+    const text = input.trim();
+    if (!text) {
+        return undefined;
+    }
+    const m = /^(>=|<=|>|<|=)\s*(.*)$/.exec(text);
+    return m ? { op: m[1] as ValueQuery['op'], text: m[2].trim().toLowerCase() } : { text: text.toLowerCase() };
+}
+
+/**
+ * Value of a state matches the value filter
+ *
+ * @param state - state
+ * @param q - value filter
+ */
+export function valueMatches(state: ioBroker.State | null | undefined, q: ValueQuery): boolean {
+    if (!state || state.val === undefined) {
+        return false;
+    }
+    const val = state.val;
+    const text = (val !== null && typeof val === 'object' ? JSON.stringify(val) : String(val)).toLowerCase();
+    if (!q.op) {
+        return text.includes(q.text);
+    }
+    if (q.op === '=') {
+        return text === q.text;
+    }
+    const a = Number(val);
+    const b = Number(q.text.replace(',', '.'));
+    if (typeof val === 'boolean' || val === null || !Number.isFinite(a) || !q.text || !Number.isFinite(b)) {
+        return false;
+    }
+    return q.op === '>' ? a > b : q.op === '<' ? a < b : q.op === '>=' ? a >= b : a <= b;
+}

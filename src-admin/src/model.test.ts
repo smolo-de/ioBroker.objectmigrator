@@ -1,5 +1,7 @@
 import { expect } from 'chai';
 import {
+    parseValueQuery,
+    valueMatches,
     ALL_OBJECTS,
     namespaceOf,
     parentsOf,
@@ -686,5 +688,19 @@ describe('admin/model', () => {
                 { targetId: 'alias.0.dev.temp', sourceId: 'old.0.t', linkedTo: 'alias.0.elsewhere' },
             ]);
         });
+    });
+});
+
+describe('value filter of the tree', () => {
+    const st = (val: ioBroker.StateValue): ioBroker.State => ({ val, ack: true, ts: 0, lc: 0, from: '' });
+    it('compares numbers and texts', () => {
+        expect(valueMatches(st(25), parseValueQuery('>20')!)).to.equal(true);
+        expect(valueMatches(st(20), parseValueQuery('>20')!)).to.equal(false);
+        expect(valueMatches(st('5,5'), parseValueQuery('<=5')!)).to.equal(false);
+        expect(valueMatches(st(true), parseValueQuery('=true')!)).to.equal(true);
+        expect(valueMatches(st(true), parseValueQuery('>0')!)).to.equal(false);
+        expect(valueMatches(st('Licht an'), parseValueQuery('AN')!)).to.equal(true);
+        expect(valueMatches(null, parseValueQuery('a')!)).to.equal(false);
+        expect(parseValueQuery('  ')).to.equal(undefined);
     });
 });

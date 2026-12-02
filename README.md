@@ -45,7 +45,7 @@ this adapter is for the **migration**.
 
 Admin → tab **"Object Migrator"**:
 
-1. Left: choose the root of the source (adapter instance or any node).
+1. Left: choose where the source is shown from ("Show from") (adapter instance or any node).
 2. Right: **Create mode** → base path (e.g. `alias.0.devices.thermostat`) → choose what to link (every
    mirrored value, only values with adapter settings, or none) → **Mirror**.
 3. Link the new adapter: drag a node onto a node (matched by path/name) or a state onto a state. The

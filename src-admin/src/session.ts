@@ -15,6 +15,8 @@ export interface TreeSession {
     expanded: string[];
     /** Text of the filter */
     filter: string;
+    /** Value filter (`>20`, `true`, …) */
+    valueFilter?: string;
     /** "only with settings" */
     onlySettings: boolean;
     /** Scroll position in px */
