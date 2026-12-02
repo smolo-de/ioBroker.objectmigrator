@@ -407,16 +407,22 @@ function useTreeSide(
         [all, root, objects, drafts, namespaces],
     );
     const rows = React.useMemo(() => {
-        const text = filter.trim().toLowerCase();
+        // several terms with , or | - one of them is enough
+        const terms = filter
+            .toLowerCase()
+            .split(/[,|]/)
+            .map(s => s.trim())
+            .filter(Boolean);
         const lang = language();
         const fn =
-            text || onlySettings || valueQuery
+            terms.length || onlySettings || valueQuery
                 ? (node: TreeNode): boolean =>
                       (!onlySettings || hasSettings(node)) &&
                       (!valueQuery || (node.type === 'state' && valueMatches(values[node.id], valueQuery))) &&
-                      (!text ||
-                          node.id.toLowerCase().includes(text) ||
-                          nodeName(node, lang).toLowerCase().includes(text))
+                      (!terms.length ||
+                          terms.some(
+                              s => node.id.toLowerCase().includes(s) || nodeName(node, lang).toLowerCase().includes(s),
+                          ))
                 : undefined;
         if (!root) {
             return [];
@@ -1946,11 +1952,14 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                     )}
                 </div>
                 <div className="om-tree-tools om-tree-tools2">
-                    <ClearableField
-                        label={t('filterNameId')}
-                        value={tree.filter}
-                        onChange={tree.setFilter}
-                    />
+                    <Tooltip title={t('filterNameIdHelp')}>
+                        <ClearableField
+                            label={t('filterNameId')}
+                            placeholder="cooling, kuehl"
+                            value={tree.filter}
+                            onChange={tree.setFilter}
+                        />
+                    </Tooltip>
                     <Tooltip title={t('valueFilterHelp')}>
                         <ClearableField
                             label={t('valueFilter')}
