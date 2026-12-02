@@ -207,6 +207,10 @@ function useTreeSide(
     const [valueFilter, setValueFilter] = React.useState(session?.valueFilter ?? '');
     const valueQuery = React.useMemo(() => parseValueQuery(valueFilter), [valueFilter]);
     const [onlySettings, setOnlySettings] = React.useState(session?.onlySettings ?? false);
+    /** while a filter is on: nodes collapsed by hand (otherwise every hit is open) */
+    const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
+    const filtering = !!filter.trim() || !!valueQuery || onlySettings;
+    React.useEffect(() => setCollapsed(new Set()), [filter, valueFilter, onlySettings]);
     /** favorite nodes (ME-22) - remembered per browser and tree side */
     const [favorites, setFavorites] = React.useState<Set<string>>(() => {
         try {
@@ -440,17 +444,29 @@ function useTreeSide(
                 .filter(id => byId.has(id))
                 .filter(id => ![...favorites].some(o => o !== id && id.startsWith(`${o}.`)))
                 .sort();
-            return tops.flatMap(id => flatten(byId.get(id)!, new Set([...expanded, id]), fn));
+            return tops.flatMap(id => flatten(byId.get(id)!, new Set([...expanded, id]), fn, collapsed));
         }
         if (!all) {
-            return flatten(tree, expanded, fn);
+            return flatten(tree, expanded, fn, collapsed);
         }
         // whole object tree: the root row is not shown, it is always open
-        return flatten(tree, new Set([...expanded, '']), fn)
+        return flatten(tree, new Set([...expanded, '']), fn, new Set([...collapsed].filter(id => id !== '')))
             .slice(1)
             .map(r => ({ ...r, depth: r.depth - 1 }));
         // values only matter while the value filter is on
-    }, [tree, expanded, filter, onlySettings, root, all, onlyFavorites, favorites, valueQuery, valueQuery && values]);
+    }, [
+        tree,
+        expanded,
+        filter,
+        onlySettings,
+        root,
+        all,
+        onlyFavorites,
+        favorites,
+        valueQuery,
+        valueQuery && values,
+        collapsed,
+    ]);
     // scroll position of the last visit, as soon as the rows are there - or the object to reveal
     React.useLayoutEffect(() => {
         const el = scrollRef.current;
@@ -509,6 +525,10 @@ function useTreeSide(
         clearFavorites,
         /** opens every loaded node below the root (or below the favorites) */
         expandAll: (): void => {
+            if (filtering) {
+                setCollapsed(new Set());
+                return;
+            }
             const ids: string[] = [];
             const walk = (n: TreeNode): void => {
                 if (n.children.length) {
@@ -519,7 +539,14 @@ function useTreeSide(
             walk(tree);
             setExpanded(new Set(ids));
         },
-        collapseAll: (): void => setExpanded(new Set()),
+        collapseAll: (): void => {
+            if (filtering) {
+                // the hits stay findable: the top rows are shown, collapsed
+                setCollapsed(new Set(rows.filter(row => row.hasChildren).map(row => row.node.id)));
+                return;
+            }
+            setExpanded(new Set());
+        },
         onlySettings,
         setOnlySettings,
         favorites,
@@ -549,7 +576,7 @@ function useTreeSide(
         },
         reload: () => setReloadCount(c => c + 1),
         toggle: (id: string) =>
-            setExpanded(prev => {
+            (filtering ? setCollapsed : setExpanded)(prev => {
                 const next = new Set(prev);
                 if (next.has(id)) {
                     next.delete(id);

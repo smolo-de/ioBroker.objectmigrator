@@ -252,13 +252,19 @@ export function nodeName(node: TreeNode, lang = 'en'): string {
 
 /**
  * Visible rows: the root and all children of expanded nodes. With a filter only matching nodes and
- * their parents are shown (all expanded).
+ * their parents are shown (expanded, except the collapsed ones).
  *
  * @param root - tree
  * @param expanded - expanded node IDs
  * @param filter - optional match function
+ * @param collapsed - with a filter: nodes collapsed by hand
  */
-export function flatten(root: TreeNode, expanded: Set<string>, filter?: (node: TreeNode) => boolean): Row[] {
+export function flatten(
+    root: TreeNode,
+    expanded: Set<string>,
+    filter?: (node: TreeNode) => boolean,
+    collapsed?: Set<string>,
+): Row[] {
     const rows: Row[] = [];
     const matches = new Map<string, boolean>();
     const check = (node: TreeNode): boolean => {
@@ -276,7 +282,8 @@ export function flatten(root: TreeNode, expanded: Set<string>, filter?: (node: T
         if (filter && !matches.get(node.id)) {
             return;
         }
-        const isOpen = filter ? true : expanded.has(node.id);
+        // while filtering everything is open, except what was collapsed by hand
+        const isOpen = filter ? !collapsed?.has(node.id) : expanded.has(node.id);
         rows.push({ node, depth, hasChildren: node.children.length > 0 || !!node.lazy, expanded: isOpen });
         if (isOpen) {
             node.children.forEach(child => walk(child, depth + 1));
