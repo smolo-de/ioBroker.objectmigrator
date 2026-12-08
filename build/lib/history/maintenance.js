@@ -141,13 +141,13 @@ async function processHistory(backend, store, ids, period, options, keep, latest
     const result = { id, before: 0, after: 0 };
     results.push(result);
     if (!range) {
-      (_a = options.log) == null ? void 0 : _a.call(options, `${id}: keine Historie`);
+      (_a = options.log) == null ? void 0 : _a.call(options, `${id}: no history`);
       continue;
     }
     const saved = [];
     for (const window of windows(range, period, latest)) {
       if ((_b = options.isCancelled) == null ? void 0 : _b.call(options)) {
-        (_c = options.log) == null ? void 0 : _c.call(options, `${id}: abgebrochen`);
+        (_c = options.log) == null ? void 0 : _c.call(options, `${id}: cancelled`);
         break;
       }
       const entries = await backend.readRange(id, window);
@@ -171,7 +171,7 @@ async function processHistory(backend, store, ids, period, options, keep, latest
     }
     (_d = options.log) == null ? void 0 : _d.call(
       options,
-      `${id}: ${result.before} \u2192 ${result.after} Eintr\xE4ge${options.preview ? " (Vorschau)" : ""}${result.backup ? `, gesichert in ${result.backup}` : ""}`
+      `${id}: ${result.before} \u2192 ${result.after} entries${options.preview ? " (preview)" : ""}${result.backup ? `, backed up in ${result.backup}` : ""}`
     );
   }
   (_e = backend.invalidate) == null ? void 0 : _e.call(backend);
@@ -183,7 +183,7 @@ async function restoreHistory(backend, store, files, log) {
   for (const file of files) {
     const data = await store.read(file);
     if (!(data == null ? void 0 : data.id) || !Array.isArray(data.entries)) {
-      log == null ? void 0 : log(`${file}: keine Sicherung`);
+      log == null ? void 0 : log(`${file}: no backup`);
       continue;
     }
     const sorted = [...data.entries].sort((a, b) => a.ts - b.ts);
@@ -196,9 +196,7 @@ async function restoreHistory(backend, store, files, log) {
       await backend.store(data.id, all.slice(i, i + 5e3));
     }
     results.push({ id: data.id, before: current.length, after: all.length });
-    log == null ? void 0 : log(
-      `${data.id}: ${all.length - current.length} Eintr\xE4ge wiederhergestellt (${sorted.length} aus der Sicherung)`
-    );
+    log == null ? void 0 : log(`${data.id}: ${all.length - current.length} entries restored (${sorted.length} from the backup)`);
   }
   (_e = backend.invalidate) == null ? void 0 : _e.call(backend);
   return results;

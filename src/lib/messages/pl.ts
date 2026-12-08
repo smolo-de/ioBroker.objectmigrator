@@ -1,0 +1,60 @@
+/* Texts of the messages in pl - generated from the translations, en is the reference */
+import type { MessageCode } from '../messages';
+
+const texts: Partial<Record<MessageCode, string>> = {
+    basePathNotAlias: 'Ścieżka musi zaczynać się od "alias.0"',
+    basePathEmptySegment: 'Pusta część na pozycji {pos}',
+    basePathForbidden: 'Część "{part}" zawiera niedozwolone znaki',
+    draftDuplicate: 'ID występuje dwukrotnie w wersji roboczej',
+    draftTypeConflict: 'Istnieje już jako {type}',
+    draftNoSource: 'Brak źródła: tworzone bez alias.id - nie dostarcza wartości, dopóki nie zostanie połączone źródło',
+    sourceMissing: 'Źródło {source} nie istnieje',
+    targetMissing: 'Cel nie istnieje i nie jest częścią wersji roboczej',
+    instanceMissingSkipped: '{key}: instancja {instance} nie jest zainstalowana - pominięto',
+    instanceMissingCopied: '{key}: instancja {instance} nie jest zainstalowana - ustawienia i tak zostaną przejęte',
+    instanceDisabled: '{key}: instancja {instance} jest wyłączona',
+    targetHasSettings: '{key}: cel ma już ustawienia - scalono, źródło ma pierwszeństwo',
+    doubleLogging: '{key}: pozostaje aktywne w źródle - logują zarówno źródło, jak i cel (podwójne logowanie)',
+    lovelaceDuplicate: '{key}: ta sama encja w źródle i celu - zmień nazwę w celu',
+    historyNotRunning: 'Instancja history {instance} nie działa',
+    taskTargetTwice: 'Cel jest używany w więcej niż jednym zadaniu historii',
+    taskSourceTwice: 'Źródło {source} występuje dwukrotnie',
+    retentionDeletes:
+        'Okres przechowywania ({days} dni) usunąłby zmigrowane wartości - ustaw inny okres (np. 0 = przechowuj na zawsze)',
+    aliasNotAlias: 'Tylko obiekty poniżej alias.0 mogą mieć alias.id',
+    renameMissing: '{id} nie istnieje',
+    renameArea:
+        '{id}: można zmieniać nazwy tylko obiektów poniżej alias.0 lub 0_userdata.0 - obiekty adaptera są tworzone ponownie przez adapter',
+    renameInside: '{id}: nowe ID nie może być starym ID ani leżeć poniżej niego',
+    renameExists: '{id} już istnieje - wybierz inne nowe ID',
+    renameType: '{id}: nie można zmieniać nazw obiektów typu {type}',
+    renameDbName:
+        '{id} loguje pod nazwą w DB {name} - nowy obiekt używa tej samej nazwy, jego historia nie jest ani kopiowana, ani usuwana',
+    logRenamed: 'Zmieniono nazwę: {from} → {to} ({values} wartości, {aliases} aliasów, {enums} pomieszczeń/funkcji)',
+    logRenameHistoryDeleted: 'Usunięto historię {count} starych ID (kopia zapasowa: {dir})',
+    aliasTargetMissing: 'Alias nie istnieje',
+    invalidId: 'Nieprawidłowe ID obiektu "{value}"',
+    invalidExpression: 'Formuła "{value}" jest niedozwolona: {reason}',
+    logStart: 'Rozpoczęto przebieg: {objects} nowych obiektów, {targets} celów historii, {settings} ustawień',
+    logObjects: 'Utworzono {count} obiektów',
+    logObjectsDeleted: 'Usunięto {count} obiektów (w kopii zapasowej przebiegu)',
+    logTask:
+        'Zapisano {written} wartości, {existing} już istniało, {overlap} pominięto (nakładanie), {read} odczytano - {seconds} s',
+    logTaskProgress: 'do {day}: dotychczas zapisano {written} wartości',
+    logNoHistory: '{count} celów bez historii w swoich źródłach',
+    logSettings: 'Zapisano ustawienia: {targets} celów, zmieniono {sources} źródeł',
+    logAliases: 'Przepięto {count} aliasów',
+    logDbName: '{instance} zapisuje teraz jako "{to}" (wcześniej "{from}"), przeniesiono {written} wartości',
+    dbNameNoSettings: '{instance} nie ma ustawień dla tego obiektu',
+    dbNameUnchanged: 'Nazwa w DB pozostaje "{name}"',
+    dbNameNoMove: '{instance}: zmienia się tylko ustawienie - migrator przenosi wartości tylko dla {history}',
+    dbNameInstance: 'To nie jest instancja logująca: {instance}',
+    logCatchUp: 'Uzupełniono {written} wartości, które źródło zalogowało podczas kopiowania',
+    logDone: 'Zakończono: zapisano {written} wartości, {existing} już istniało - {seconds} s',
+    logStopped: 'Zatrzymano - ponowne "Zapisz" kontynuuje, wartości już istniejące są pomijane',
+    logFailed: 'Niepowodzenie: {error}',
+    logAbort: 'Przerwanie: przebieg zostaje zatrzymany i wycofany',
+    logRolledBack: 'Wycofano: usunięto {history} historii, przywrócono {restored} obiektów, usunięto {deleted}',
+};
+
+export default texts;

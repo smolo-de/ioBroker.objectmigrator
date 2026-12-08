@@ -36,7 +36,7 @@ export interface SettingsOptions {
     overrides?: Record<string, Record<string, unknown>>;
     /** Take over settings of instances that are not installed (SM-03). Default true */
     copyUninstalled?: boolean;
-    /** Default 'disable' */
+    /** Default 'keep' - nothing is changed at the source (D-17) */
     sourceMode?: SourceMode;
     /** Default true */
     copySmartName?: boolean;

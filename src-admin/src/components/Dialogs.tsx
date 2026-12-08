@@ -20,7 +20,7 @@ import React from 'react';
 import { validateBasePath } from '../../../src/lib/alias/createMode';
 import type { CheckResult } from '../../../src/lib/migration/types';
 import { formatMessage, type Message } from '../../../src/lib/messages';
-import { language, t } from '../i18n';
+import { language, locale, t } from '../i18n';
 import type { MirrorLinks } from '../model';
 import { CustomIcons, type InstanceInfo } from './ObjectTree';
 
@@ -84,8 +84,8 @@ function aliasText(alias: unknown): string {
     return `${id}${a.read ? `  read: ${a.read}` : ''}${a.write ? `  write: ${a.write}` : ''}`;
 }
 
-const fmtDate = (ts: number): string => new Date(ts).toLocaleDateString(language() === 'de' ? 'de-DE' : 'en-GB');
-const fmtNum = (n: number): string => n.toLocaleString(language() === 'de' ? 'de-DE' : 'en-GB');
+const fmtDate = (ts: number): string => new Date(ts).toLocaleDateString(locale());
+const fmtNum = (n: number): string => n.toLocaleString(locale());
 const fmtRange = (r: { start: number; end: number }): string =>
     fmtDate(r.start) === fmtDate(r.end) ? fmtDate(r.start) : `${fmtDate(r.start)} – ${fmtDate(r.end)}`;
 
@@ -320,8 +320,8 @@ export function CheckDialog(props: {
                                         </td>
                                         <td className="om-muted">
                                             {Object.keys(s.plan.sourceCustom).length
-                                                ? `Quelle: ${Object.entries(s.plan.sourceCustom)
-                                                      .map(([k, v]) => `${k} ${v === null ? '✕' : 'aus'}`)
+                                                ? `${t('source')}: ${Object.entries(s.plan.sourceCustom)
+                                                      .map(([k, v]) => `${k} ${v === null ? '✕' : t('off')}`)
                                                       .join(', ')}`
                                                 : ''}
                                         </td>

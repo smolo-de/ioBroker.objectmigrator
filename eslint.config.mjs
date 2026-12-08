@@ -49,4 +49,13 @@ export default [
             'jsdoc/require-param-description': 'off',
         },
     },
+    {
+        // tests and their in-memory fakes: the test names describe them
+        files: ['**/*.test.ts', 'test/**/*.ts'],
+        rules: {
+            'jsdoc/require-jsdoc': 'off',
+            'jsdoc/require-param': 'off',
+            'jsdoc/require-param-description': 'off',
+        },
+    },
 ];

@@ -1474,3 +1474,14 @@ export function valueMatches(state: ioBroker.State | null | undefined, q: ValueQ
     }
     return q.op === '>' ? a > b : q.op === '<' ? a < b : q.op === '>=' ? a >= b : a <= b;
 }
+
+/**
+ * The history adapter has settings at the object (sql/influxdb are not supported for history)
+ *
+ * @param custom - `common.custom` of the object
+ */
+export function hasLogging(custom: unknown): boolean {
+    return Object.entries((custom ?? {}) as Record<string, unknown>).some(
+        ([key, v]) => key.split('.')[0] === 'history' && !!v && typeof v === 'object',
+    );
+}

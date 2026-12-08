@@ -27,42 +27,13 @@ var utils = __toESM(require("@iobroker/adapter-core"));
 var import_createMode = require("./lib/alias/createMode");
 var import_HistoryBackend = require("./lib/history/HistoryBackend");
 var import_access = require("./lib/access");
+var import_input = require("./lib/input");
 var import_MigrationRunner = require("./lib/migration/MigrationRunner");
 var import_references = require("./lib/refs/references");
 var import_rename = require("./lib/migration/rename");
 var import_settings = require("./lib/settings/settings");
 var import_maintenance = require("./lib/history/maintenance");
 const PREVIEW_RANGES_MAX_AGE = 3e5;
-function idList(ids) {
-  if (!Array.isArray(ids)) {
-    return [];
-  }
-  return ids.filter(import_MigrationRunner.isValidId).slice(0, 2e3);
-}
-const HISTORY_BACKUP_DIR = "history-backups";
-function backupDirOf(dir) {
-  const d = typeof dir === "string" ? dir : "";
-  if (!d.startsWith(`${HISTORY_BACKUP_DIR}/`) || d.includes("..") || d.split("/").length !== 2) {
-    throw new Error("Invalid backup folder");
-  }
-  return d;
-}
-const isBackupName = (name) => /^[\w.-]+\.json$/.test(name) && !name.startsWith(".");
-const stamp = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace(/[:T]/g, "-");
-function periodOf(p) {
-  const num = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
-  return { start: num(p == null ? void 0 : p.start), end: num(p == null ? void 0 : p.end) };
-}
-function thinRuleOf(r) {
-  const pos = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? v : void 0;
-  return {
-    round: pos(r == null ? void 0 : r.round),
-    changesOnly: !!(r == null ? void 0 : r.changesOnly),
-    deadband: pos(r == null ? void 0 : r.deadband),
-    intervalMs: pos(r == null ? void 0 : r.intervalMs),
-    keep: (r == null ? void 0 : r.keep) === "first" || (r == null ? void 0 : r.keep) === "minmax" ? r.keep : "avg"
-  };
-}
 class Objectmigrator extends utils.Adapter {
   backend;
   runner;
@@ -81,40 +52,42 @@ class Objectmigrator extends utils.Adapter {
     const step = (text) => this.log.debug(`Start: ${text} (${Date.now() - started} ms)`);
     try {
       const historyInstance = this.config.historyInstance || "history.0";
+      const chunkSize = (0, import_input.clampInt)(this.config.chunkSize, 1, 1e5, 5e3);
+      const chunkPauseMs = (0, import_input.clampInt)(this.config.chunkPauseMs, 0, 6e4, 0);
       this.log.info(
-        `Start: Konfiguration \u2013 History-Instanz ${historyInstance}, Blockgr\xF6\xDFe ${Number(this.config.chunkSize) || 5e3}, Pause ${Number(this.config.chunkPauseMs) || 0} ms, nicht installierte Adapter kopieren: ${this.config.copyUninstalledSettings !== false ? "ja" : "nein"}`
+        `Start: configuration - history instance ${historyInstance}, chunk size ${chunkSize}, pause ${chunkPauseMs} ms, copy settings of not installed adapters: ${this.config.copyUninstalledSettings !== false ? "yes" : "no"}`
       );
       this.checkInstallation(step);
       this.backend = new import_HistoryBackend.HistoryAdapterBackend(historyInstance, {
         sendTo: (instance, command, message, timeout) => this.sendToAsync(instance, command, message, { timeout }),
         getForeignState: (id) => this.getForeignStateAsync(id)
       });
-      step(`History-Anbindung an ${historyInstance} angelegt`);
+      step(`history connection to ${historyInstance} created`);
       this.runner = new import_MigrationRunner.MigrationRunner(this, this.backend, {
-        chunkSize: Number(this.config.chunkSize) || 5e3,
-        chunkPauseMs: Number(this.config.chunkPauseMs) || 0,
+        chunkSize,
+        chunkPauseMs,
         copyUninstalledSettings: this.config.copyUninstalledSettings !== false
       });
       await this.runner.init();
       const status = (_a = await this.getStateAsync("run.status")) == null ? void 0 : _a.val;
-      step(`Lauf-Verwaltung bereit, letzter Lauf: ${String(status != null ? status : "\u2013")}`);
+      step(`run management ready, last run: ${String(status != null ? status : "\u2013")}`);
       const alive = await this.backend.isAlive();
       if (!alive) {
         this.log.warn(
-          `Start: History-Instanz ${historyInstance} l\xE4uft nicht \u2013 Historie migrieren ist nicht m\xF6glich`
+          `Start: history instance ${historyInstance} is not running - migrating the history is not possible until it runs`
         );
       } else {
-        step(`History-Instanz ${historyInstance} l\xE4uft`);
+        step(`history instance ${historyInstance} is running`);
       }
       const plans = (await this.readDirSafe("plans")).filter((f) => !f.isDir).length;
-      const backups = (await this.readDirSafe(HISTORY_BACKUP_DIR)).filter((f) => f.isDir).length;
-      step(`${plans} gespeicherte Pl\xE4ne, ${backups} Historien-Sicherungen`);
-      step(`${Object.keys(this.handlers).length} Befehle f\xFCr den Tab registriert`);
+      const backups = (await this.readDirSafe(import_input.HISTORY_BACKUP_DIR)).filter((f) => f.isDir).length;
+      step(`${plans} saved plans, ${backups} history backups`);
+      step(`${Object.keys(this.handlers).length} commands for the tab registered`);
       this.log.info(
-        `Ready. History instance: ${historyInstance}${alive ? "" : " (l\xE4uft nicht)"} \u2013 ${plans} Pl\xE4ne, ${backups} Sicherungen, Start in ${Date.now() - started} ms`
+        `Ready. History instance: ${historyInstance}${alive ? "" : " (not running)"} - ${plans} plans, ${backups} backups, started in ${Date.now() - started} ms`
       );
     } catch (e) {
-      this.log.error(`Start fehlgeschlagen: ${e.message}`);
+      this.log.error(`Start failed: ${e.message}`);
       this.log.debug(String(e.stack));
       throw e;
     }
@@ -128,12 +101,12 @@ class Objectmigrator extends utils.Adapter {
   checkInstallation(step) {
     var _a;
     const dir = path.join(__dirname, "..");
-    step(`Adapterordner ${dir}`);
+    step(`adapter folder ${dir}`);
     for (const file of ["build/main.js", "admin/tab.html", "io-package.json"]) {
       if (fs.existsSync(path.join(dir, file))) {
-        step(`Datei vorhanden: ${file}`);
+        step(`file present: ${file}`);
       } else {
-        this.log.warn(`Start: Datei fehlt im Adapterordner: ${file} \u2013 Adapter neu installieren`);
+        this.log.warn(`Start: file missing in the adapter folder: ${file} - install the adapter again`);
       }
     }
     const tab = path.join(dir, "admin/tab.html");
@@ -141,27 +114,27 @@ class Objectmigrator extends utils.Adapter {
       const bundles = (_a = fs.readFileSync(tab, "utf8").match(/build\/tab-[\w-]+\.(js|css)/g)) != null ? _a : [];
       for (const bundle of bundles) {
         if (!fs.existsSync(path.join(dir, "admin", bundle))) {
-          this.log.warn(`Start: Datei des Tabs fehlt: admin/${bundle} \u2013 Adapter neu installieren`);
+          this.log.warn(`Start: file of the tab missing: admin/${bundle} - install the adapter again`);
         }
       }
-      step(`Tab-Dateien gepr\xFCft (${bundles.length})`);
+      step(`files of the tab checked (${bundles.length})`);
     }
     void this.fileExistsAsync(`${this.name}.admin`, "tab.html").then((exists) => {
       if (!exists) {
         this.log.warn(
-          `Start: Der Tab ist nicht in ioBroker hochgeladen (404 im Admin) \u2013 "iobroker upload ${this.name}" ausf\xFChren`
+          `Start: the tab is not uploaded to ioBroker (404 in the admin) - run "iobroker upload ${this.name}"`
         );
       } else {
-        step("Tab in ioBroker hochgeladen");
+        step("tab uploaded to ioBroker");
       }
     }).catch(() => void 0);
   }
   async onUnload(callback) {
     var _a;
-    this.log.info("Stop: Adapter wird beendet");
+    this.log.info("Stop: adapter is stopping");
     try {
       await ((_a = this.runner) == null ? void 0 : _a.stop());
-      this.log.debug("Stop: laufende Auftr\xE4ge beendet");
+      this.log.debug("Stop: running jobs ended");
     } catch (e) {
       this.log.error(`Error during unloading: ${e.message}`);
     }
@@ -179,13 +152,13 @@ class Objectmigrator extends utils.Adapter {
    * @param run - the action
    */
   async maintenance(kind, msg, run) {
-    const ids = idList(msg == null ? void 0 : msg.ids);
+    const ids = (0, import_input.idList)(msg == null ? void 0 : msg.ids);
     const preview = !!(msg == null ? void 0 : msg.preview);
-    const label = kind === "delete" ? "L\xF6schen" : "Ausd\xFCnnen";
-    this.log.info(`Historie ${label}${preview ? " (Vorschau)" : ""}: ${ids.length} Datenpunkte`);
+    const label = kind === "delete" ? "delete" : "thin out";
+    this.log.info(`History ${label}${preview ? " (preview)" : ""}: ${ids.length} states`);
     return run(this.backupStore(), ids, {
       backup: (msg == null ? void 0 : msg.backup) !== false,
-      backupDir: `${HISTORY_BACKUP_DIR}/${stamp()}-${kind === "delete" ? "loeschen" : "ausduennen"}`,
+      backupDir: `${import_input.HISTORY_BACKUP_DIR}/${(0, import_input.stamp)()}-${kind === "delete" ? "loeschen" : "ausduennen"}`,
       preview,
       log: (text) => this.log.info(`${label}: ${text}`)
     });
@@ -203,7 +176,7 @@ class Objectmigrator extends utils.Adapter {
           await this.extendForeignObjectAsync(id, { common: { custom: settings } });
         }
       }
-      this.log.info(`Adapter-Einstellungen wiederhergestellt: ${Object.keys(custom).length} Objekte`);
+      this.log.info(`Adapter settings restored: ${Object.keys(custom).length} objects`);
     }
     const values = Object.entries(files).filter(([name]) => name !== "custom.json");
     const memory = Object.fromEntries(values);
@@ -214,7 +187,7 @@ class Objectmigrator extends utils.Adapter {
         read: (path2) => Promise.resolve(memory[path2])
       },
       values.map(([name]) => name),
-      (text) => this.log.info(`Wiederherstellen: ${text}`)
+      (text) => this.log.info(`Restore: ${text}`)
     );
   }
   /** Backup files in the files of the instance */
@@ -258,14 +231,14 @@ class Objectmigrator extends utils.Adapter {
       alive: await this.backend.isAlive()
     }),
     "history.range": async (msg) => {
-      return this.backend.getRanges(idList(msg == null ? void 0 : msg.ids), (msg == null ? void 0 : msg.fresh) ? 0 : PREVIEW_RANGES_MAX_AGE);
+      return this.backend.getRanges((0, import_input.idList)(msg == null ? void 0 : msg.ids), (msg == null ? void 0 : msg.fresh) ? 0 : PREVIEW_RANGES_MAX_AGE);
     },
     // raw values for the preview (FR-90) - limited per ID
     "history.preview": async (msg) => {
       var _a;
       const limit = Math.min((_a = msg.limit) != null ? _a : import_HistoryBackend.MAX_RAW_PAGE, import_HistoryBackend.MAX_RAW_PAGE * 4);
       const result = {};
-      for (const id of idList(msg == null ? void 0 : msg.ids)) {
+      for (const id of (0, import_input.idList)(msg == null ? void 0 : msg.ids)) {
         const entries = await this.backend.readRange(id, { start: Number(msg.start), end: Number(msg.end) });
         result[id] = { total: entries.length, entries: entries.slice(0, limit) };
       }
@@ -274,7 +247,7 @@ class Objectmigrator extends utils.Adapter {
     // min/max per interval for large series (FR-95) - raw values if the range is small
     "history.aggregate": async (msg) => {
       const points = Math.min(Math.max(Number(msg.points) || 1e3, 10), 5e3);
-      const ids = idList(msg == null ? void 0 : msg.ids);
+      const ids = (0, import_input.idList)(msg == null ? void 0 : msg.ids);
       const ranges = await this.backend.getRanges(ids, PREVIEW_RANGES_MAX_AGE);
       const result = {};
       for (const id of ids) {
@@ -336,7 +309,7 @@ class Objectmigrator extends utils.Adapter {
       }
       const drafts = (0, import_createMode.mirrorStructure)(msg.sourceRoot, objects, msg.basePath, {
         existingIds,
-        onlySourceIds: msg.onlySourceIds ? new Set(idList(msg.onlySourceIds)) : void 0
+        onlySourceIds: msg.onlySourceIds ? new Set((0, import_input.idList)(msg.onlySourceIds)) : void 0
       });
       return { errors: [], drafts, withSettings: (0, import_createMode.sourcesWithSettings)(drafts, objects) };
     },
@@ -374,41 +347,41 @@ class Objectmigrator extends utils.Adapter {
     },
     // ---- history maintenance (HM-20..23): count, delete a period, thin, restore, adapters off
     "history.count": async (msg) => {
-      const ids = idList(msg == null ? void 0 : msg.ids);
-      this.log.info(`Historie z\xE4hlen: ${ids.length} Datenpunkte`);
+      const ids = (0, import_input.idList)(msg == null ? void 0 : msg.ids);
+      this.log.info(`Count history: ${ids.length} states`);
       return this.backend.getRanges(
         ids,
         0,
         (id, range, index) => {
           var _a;
-          return this.log.info(`Historie z\xE4hlen ${index + 1}/${ids.length} ${id}: ${(_a = range == null ? void 0 : range.count) != null ? _a : 0} Eintr\xE4ge`);
+          return this.log.info(`Count history ${index + 1}/${ids.length} ${id}: ${(_a = range == null ? void 0 : range.count) != null ? _a : 0} entries`);
         }
       );
     },
     "history.delete": async (msg) => this.maintenance(
       "delete",
       msg,
-      (store, ids, options) => (0, import_maintenance.deleteHistory)(this.backend, store, ids, periodOf(msg.period), options)
+      (store, ids, options) => (0, import_maintenance.deleteHistory)(this.backend, store, ids, (0, import_input.periodOf)(msg.period), options)
     ),
     "history.thin": async (msg) => this.maintenance(
       "thin",
       msg,
-      (store, ids, options) => (0, import_maintenance.thinHistory)(this.backend, store, ids, periodOf(msg.period), thinRuleOf(msg.rule), options)
+      (store, ids, options) => (0, import_maintenance.thinHistory)(this.backend, store, ids, (0, import_input.periodOf)(msg.period), (0, import_input.thinRuleOf)(msg.rule), options)
     ),
     "history.backups": async () => {
-      const dirs = await this.readDirSafe(HISTORY_BACKUP_DIR);
+      const dirs = await this.readDirSafe(import_input.HISTORY_BACKUP_DIR);
       const list = [];
       for (const dir of dirs.filter((d) => d.isDir).map((d) => d.file).sort().reverse()) {
-        const filesIn = (await this.readDirSafe(`${HISTORY_BACKUP_DIR}/${dir}`)).filter((f) => !f.isDir);
-        list.push({ dir: `${HISTORY_BACKUP_DIR}/${dir}`, files: filesIn.map((f) => f.file) });
+        const filesIn = (await this.readDirSafe(`${import_input.HISTORY_BACKUP_DIR}/${dir}`)).filter((f) => !f.isDir);
+        list.push({ dir: `${import_input.HISTORY_BACKUP_DIR}/${dir}`, files: filesIn.map((f) => f.file) });
       }
       return list;
     },
     "history.restore": async (msg) => {
       var _a;
-      const dir = backupDirOf(msg == null ? void 0 : msg.dir);
+      const dir = (0, import_input.backupDirOf)(msg == null ? void 0 : msg.dir);
       const files = {};
-      for (const name of ((_a = msg == null ? void 0 : msg.files) != null ? _a : []).map(String).filter(isBackupName)) {
+      for (const name of ((_a = msg == null ? void 0 : msg.files) != null ? _a : []).map(String).filter(import_input.isBackupName)) {
         files[name] = await this.readJsonFile(`${dir}/${name}`);
       }
       return this.restoreFiles(files);
@@ -417,20 +390,20 @@ class Objectmigrator extends utils.Adapter {
     "history.restoreData": async (msg) => {
       var _a;
       return this.restoreFiles(
-        Object.fromEntries(Object.entries((_a = msg == null ? void 0 : msg.files) != null ? _a : {}).filter(([name]) => isBackupName(name)))
+        Object.fromEntries(Object.entries((_a = msg == null ? void 0 : msg.files) != null ? _a : {}).filter(([name]) => (0, import_input.isBackupName)(name)))
       );
     },
     // download of a backup: all files of the folder in one object
     "history.backupGet": async (msg) => {
-      const dir = backupDirOf(msg == null ? void 0 : msg.dir);
+      const dir = (0, import_input.backupDirOf)(msg == null ? void 0 : msg.dir);
       const files = {};
-      for (const f of (await this.readDirSafe(dir)).filter((e) => !e.isDir && isBackupName(e.file))) {
+      for (const f of (await this.readDirSafe(dir)).filter((e) => !e.isDir && (0, import_input.isBackupName)(e.file))) {
         files[f.file] = await this.readJsonFile(`${dir}/${f.file}`);
       }
       return { format: "objectmigrator-history-backup", dir, files };
     },
     "history.backupDelete": async (msg) => {
-      const dir = backupDirOf(msg == null ? void 0 : msg.dir);
+      const dir = (0, import_input.backupDirOf)(msg == null ? void 0 : msg.dir);
       for (const f of await this.readDirSafe(dir)) {
         await this.delFileAsync(this.namespace, `${dir}/${f.file}`);
       }
@@ -438,14 +411,14 @@ class Objectmigrator extends utils.Adapter {
         await this.delFileAsync(this.namespace, dir);
       } catch {
       }
-      this.log.info(`Sicherung gel\xF6scht: ${dir}`);
+      this.log.info(`Backup deleted: ${dir}`);
       return { deleted: dir };
     },
     "custom.disable": async (msg) => {
       var _a, _b, _c;
-      const ids = idList(msg == null ? void 0 : msg.ids);
+      const ids = (0, import_input.idList)(msg == null ? void 0 : msg.ids);
       const instances = ((_a = msg == null ? void 0 : msg.instances) != null ? _a : []).map(String).filter((k) => /^[\w-]+\.\d+$/.test(k));
-      const dir = `${HISTORY_BACKUP_DIR}/${stamp()}-adapter-aus`;
+      const dir = `${import_input.HISTORY_BACKUP_DIR}/${(0, import_input.stamp)()}-adapter-aus`;
       const before = {};
       let changed = 0;
       for (const id of ids) {
@@ -472,7 +445,7 @@ class Objectmigrator extends utils.Adapter {
         await this.writeFileAsync(this.namespace, `${dir}/custom.json`, JSON.stringify(before));
       }
       this.log.info(
-        `Adapter deaktiviert (${instances.join(", ")}): ${changed} Objekte${changed && (msg == null ? void 0 : msg.backup) !== false ? `, gesichert in ${dir}` : ""}`
+        `Adapters switched off (${instances.join(", ")}): ${changed} objects${changed && (msg == null ? void 0 : msg.backup) !== false ? `, backed up in ${dir}` : ""}`
       );
       return { changed, backup: (msg == null ? void 0 : msg.backup) !== false && changed ? dir : void 0 };
     },
@@ -542,7 +515,7 @@ class Objectmigrator extends utils.Adapter {
       return this.runner.rollback(msg.runId);
     },
     // ---- where are the IDs used (FR-70)
-    "refs.find": async (msg) => (0, import_references.findReferences)(idList(msg == null ? void 0 : msg.ids), await this.referenceSources()),
+    "refs.find": async (msg) => (0, import_references.findReferences)((0, import_input.idList)(msg == null ? void 0 : msg.ids), await this.referenceSources()),
     // DB names (aliasId) of the logging instances (FR-57) - with the values under the name at the history instance
     "dbNames.list": async () => {
       var _a, _b;
@@ -552,7 +525,7 @@ class Objectmigrator extends utils.Adapter {
         const custom = (_b = row.value) != null ? _b : {};
         for (const [instance, cfg] of Object.entries(custom)) {
           const name = typeof (cfg == null ? void 0 : cfg.aliasId) === "string" ? cfg.aliasId.trim() : "";
-          if (/^(history|sql|influxdb)\.\d+$/.test(instance) && name && name !== row.id) {
+          if (/^history\.\d+$/.test(instance) && name && name !== row.id) {
             rows.push({ id: row.id, instance, name, enabled: (cfg == null ? void 0 : cfg.enabled) !== false });
           }
         }
@@ -686,7 +659,7 @@ class Objectmigrator extends utils.Adapter {
       try {
         response = { ok: true, data: await handler(obj.message) };
         if (Date.now() - started > 5e3) {
-          this.log.info(`${obj.command} beantwortet nach ${Date.now() - started} ms`);
+          this.log.info(`${obj.command} answered after ${Date.now() - started} ms`);
         }
       } catch (e) {
         this.log.warn(`${obj.command} failed after ${Date.now() - started} ms: ${e.message}`);

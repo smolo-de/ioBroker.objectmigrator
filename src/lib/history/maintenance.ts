@@ -270,13 +270,13 @@ async function processHistory(
         const result: MaintenanceResult = { id, before: 0, after: 0 };
         results.push(result);
         if (!range) {
-            options.log?.(`${id}: keine Historie`);
+            options.log?.(`${id}: no history`);
             continue;
         }
         const saved: HistoryEntry[] = [];
         for (const window of windows(range, period, latest)) {
             if (options.isCancelled?.()) {
-                options.log?.(`${id}: abgebrochen`);
+                options.log?.(`${id}: cancelled`);
                 break;
             }
             const entries = await backend.readRange(id, window);
@@ -300,8 +300,8 @@ async function processHistory(
             result.backup = backupFile(options.backupDir, id);
         }
         options.log?.(
-            `${id}: ${result.before} → ${result.after} Einträge${options.preview ? ' (Vorschau)' : ''}${
-                result.backup ? `, gesichert in ${result.backup}` : ''
+            `${id}: ${result.before} → ${result.after} entries${options.preview ? ' (preview)' : ''}${
+                result.backup ? `, backed up in ${result.backup}` : ''
             }`,
         );
     }
@@ -328,7 +328,7 @@ export async function restoreHistory(
     for (const file of files) {
         const data = await store.read<{ id: string; entries: HistoryEntry[] }>(file);
         if (!data?.id || !Array.isArray(data.entries)) {
-            log?.(`${file}: keine Sicherung`);
+            log?.(`${file}: no backup`);
             continue;
         }
         const sorted = [...data.entries].sort((a, b) => a.ts - b.ts);
@@ -343,9 +343,7 @@ export async function restoreHistory(
             await backend.store(data.id, all.slice(i, i + 5000));
         }
         results.push({ id: data.id, before: current.length, after: all.length });
-        log?.(
-            `${data.id}: ${all.length - current.length} Einträge wiederhergestellt (${sorted.length} aus der Sicherung)`,
-        );
+        log?.(`${data.id}: ${all.length - current.length} entries restored (${sorted.length} from the backup)`);
     }
     backend.invalidate?.();
     return results;

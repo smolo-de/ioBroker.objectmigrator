@@ -1,0 +1,60 @@
+/* Texts of the messages in uk - generated from the translations, en is the reference */
+import type { MessageCode } from '../messages';
+
+const texts: Partial<Record<MessageCode, string>> = {
+    basePathNotAlias: 'Шлях має починатися з "alias.0"',
+    basePathEmptySegment: 'Порожня частина на позиції {pos}',
+    basePathForbidden: 'Частина "{part}" містить заборонені символи',
+    draftDuplicate: 'ID використано двічі в чернетці',
+    draftTypeConflict: 'Вже існує як {type}',
+    draftNoSource: "Немає джерела: створюється без alias.id - не надає значень, доки не буде зв'язано джерело",
+    sourceMissing: 'Джерело {source} не існує',
+    targetMissing: 'Ціль не існує і не є частиною чернетки',
+    instanceMissingSkipped: '{key}: екземпляр {instance} не встановлено - пропущено',
+    instanceMissingCopied: '{key}: екземпляр {instance} не встановлено - налаштування все одно переносяться',
+    instanceDisabled: '{key}: екземпляр {instance} вимкнено',
+    targetHasSettings: "{key}: ціль уже має налаштування - об'єднано, пріоритет у джерела",
+    doubleLogging: '{key}: лишається активним у джерелі - логують і джерело, і ціль (подвійне логування)',
+    lovelaceDuplicate: '{key}: однакова сутність у джерелі та цілі - змініть назву в цілі',
+    historyNotRunning: 'Екземпляр history {instance} не працює',
+    taskTargetTwice: 'Ціль використовується в кількох завданнях історії',
+    taskSourceTwice: 'Джерело {source} вказано двічі',
+    retentionDeletes:
+        'Термін зберігання ({days} днів) видалив би мігровані значення - задайте інший термін (напр. 0 = зберігати назавжди)',
+    aliasNotAlias: "Лише об'єкти під alias.0 можуть мати alias.id",
+    renameMissing: '{id} не існує',
+    renameArea:
+        "{id}: перейменовувати можна лише об'єкти під alias.0 або 0_userdata.0 - об'єкти адаптера адаптер створює заново",
+    renameInside: '{id}: новий ID не може бути старим ID або знаходитися під ним',
+    renameExists: '{id} вже існує - виберіть інший новий ID',
+    renameType: "{id}: об'єкти типу {type} не можна перейменувати",
+    renameDbName:
+        "{id} логує під назвою в БД {name} - новий об'єкт використовує ту саму назву, його історія не копіюється і не видаляється",
+    logRenamed: 'Перейменовано: {from} → {to} ({values} значень, {aliases} аліасів, {enums} кімнат/функцій)',
+    logRenameHistoryDeleted: 'Видалено історію {count} старих ID (резервна копія: {dir})',
+    aliasTargetMissing: 'Аліас не існує',
+    invalidId: 'Недійсний ID об\'єкта "{value}"',
+    invalidExpression: 'Формула "{value}" не дозволена: {reason}',
+    logStart: "Запуск розпочато: {objects} нових об'єктів, {targets} цілей історії, {settings} налаштувань",
+    logObjects: "Створено {count} об'єктів",
+    logObjectsDeleted: "Видалено {count} об'єктів (є в резервній копії запуску)",
+    logTask:
+        'Записано {written} значень, {existing} вже існували, {overlap} пропущено (перекриття), {read} зчитано - {seconds} с',
+    logTaskProgress: 'до {day}: поки що записано {written} значень',
+    logNoHistory: '{count} цілей без історії в їхніх джерелах',
+    logSettings: 'Налаштування записано: {targets} цілей, змінено {sources} джерел',
+    logAliases: 'Перепризначено {count} аліасів',
+    logDbName: '{instance} тепер зберігає як "{to}" (раніше "{from}"), переміщено {written} значень',
+    dbNameNoSettings: "{instance} не має налаштувань для цього об'єкта",
+    dbNameUnchanged: 'Назва в БД лишається "{name}"',
+    dbNameNoMove: '{instance}: змінюється лише налаштування - мігратор переміщує значення лише для {history}',
+    dbNameInstance: 'Не екземпляр логування: {instance}',
+    logCatchUp: 'Дозаписано {written} значень, які джерело залогувало під час копіювання',
+    logDone: 'Завершено: записано {written} значень, {existing} вже існували - {seconds} с',
+    logStopped: 'Зупинено - повторне "Записати" продовжує, наявні значення пропускаються',
+    logFailed: 'Помилка: {error}',
+    logAbort: 'Переривання: запуск зупиняється і відкочується',
+    logRolledBack: "Відкочено: видалено {history} історій, відновлено {restored} об'єктів, видалено {deleted}",
+};
+
+export default texts;

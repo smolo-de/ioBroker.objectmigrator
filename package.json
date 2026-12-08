@@ -4,12 +4,13 @@
     "description": "Migrate object settings and history data to alias objects or objects of another adapter",
     "author": {
         "name": "smolo-de",
-        "email": "9969181+smolo-de@users.noreply.github.com"
+        "email": "smolo-dev@mail.de"
     },
     "contributors": [],
     "homepage": "https://github.com/smolo-de/ioBroker.objectmigrator",
     "license": "MIT",
     "keywords": [
+        "ioBroker",
         "alias",
         "migration",
         "history",
@@ -60,7 +61,6 @@
         "admin{,/!(src)/**}/*.{html,css,png,svg,jpg,js}",
         "admin/build/",
         "build/",
-        "www/",
         "io-package.json",
         "LICENSE"
     ],
@@ -72,6 +72,7 @@
         "build:ts": "build-adapter ts",
         "watch:ts": "build-adapter ts --watch",
         "test:ts": "mocha --config test/mocharc.custom.json \"src/**/*.test.ts\" \"src-admin/src/**/*.test.ts\"",
+        "test:unit": "npm run test:ts",
         "test:package": "mocha test/package --exit",
         "test:integration": "mocha test/integration --exit",
         "test": "npm run test:ts && npm run test:package",

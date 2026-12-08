@@ -22,8 +22,10 @@ __export(MigrationRunner_exports, {
   isRunId: () => isRunId,
   isValidDbName: () => isValidDbName,
   isValidId: () => isValidId,
+  outsideBefore: () => outsideBefore,
   safeName: () => safeName,
-  validatePlan: () => validatePlan
+  validatePlan: () => validatePlan,
+  withRemovedCustom: () => withRemovedCustom
 });
 module.exports = __toCommonJS(MigrationRunner_exports);
 var import_converter = require("../alias/converter");
@@ -139,6 +141,40 @@ function validatePlan(plan) {
   }
   return errors;
 }
+function outsideBefore(target, written, before, count) {
+  const parts = [];
+  if (written.start < before.start) {
+    parts.push({ target, start: written.start, end: Math.min(written.end, before.start - 1), written: count });
+  }
+  if (written.end > before.end) {
+    parts.push({
+      target,
+      start: Math.max(written.start, before.end + 1),
+      end: written.end,
+      written: parts.length ? 0 : count
+    });
+  }
+  return parts;
+}
+function withRemovedCustom(backup, current) {
+  var _a, _b, _c;
+  const now = (_a = current == null ? void 0 : current.common) == null ? void 0 : _a.custom;
+  if (!now) {
+    return backup;
+  }
+  const before = (_c = (_b = backup.common) == null ? void 0 : _b.custom) != null ? _c : {};
+  const added = Object.keys(now).filter((key) => !(key in before));
+  if (!added.length) {
+    return backup;
+  }
+  return {
+    ...backup,
+    common: {
+      ...backup.common,
+      custom: { ...before, ...Object.fromEntries(added.map((key) => [key, null])) }
+    }
+  };
+}
 class MigrationRunner {
   /**
    * @param adapter - the adapter instance
@@ -159,9 +195,9 @@ class MigrationRunner {
       common: { name: "Object Migrator files", type: "meta.user" },
       native: {}
     });
-    await this.adapter.setObjectNotExistsAsync("run", {
+    await this.adapter.extendObjectAsync("run", {
       type: "channel",
-      common: { name: "Migration (Schreiben)" },
+      common: { name: "Migration run" },
       native: {}
     });
     const states = {
@@ -365,12 +401,12 @@ class MigrationRunner {
     const phase = (name, detail = "") => {
       const now = Date.now();
       this.adapter.log.info(
-        `Pr\xFCfen: ${name}${detail ? ` (${detail})` : ""} \u2013 ${now - tPhase} ms, gesamt ${now - t0} ms`
+        `Check: ${name}${detail ? ` (${detail})` : ""} - ${now - tPhase} ms, total ${now - t0} ms`
       );
       tPhase = now;
     };
     this.adapter.log.info(
-      `Pr\xFCfen gestartet: ${(_b = (_a = plan.drafts) == null ? void 0 : _a.length) != null ? _b : 0} Objekte, ${(_d = (_c = plan.mappings) == null ? void 0 : _c.length) != null ? _d : 0} Einstellungen, ${(_f = (_e = plan.aliases) == null ? void 0 : _e.length) != null ? _f : 0} Aliase, ${(_h = (_g = plan.tasks) == null ? void 0 : _g.length) != null ? _h : 0} Historien${options.fresh ? ", frische Statistik" : ""}`
+      `Check started: ${(_b = (_a = plan.drafts) == null ? void 0 : _a.length) != null ? _b : 0} objects, ${(_d = (_c = plan.mappings) == null ? void 0 : _c.length) != null ? _d : 0} settings, ${(_f = (_e = plan.aliases) == null ? void 0 : _e.length) != null ? _f : 0} Aliase, ${(_h = (_g = plan.tasks) == null ? void 0 : _g.length) != null ? _h : 0} Historien${options.fresh ? ", frische Statistik" : ""}`
     );
     const result = {
       ok: true,
@@ -388,7 +424,7 @@ class MigrationRunner {
       result.ok = false;
       return result;
     }
-    phase("Status History-Adapter und Plan-Validierung");
+    phase("status of the history adapter and validation of the plan");
     const draftIds = /* @__PURE__ */ new Set();
     for (const draft of (_i = plan.drafts) != null ? _i : []) {
       if (draftIds.has(draft.id)) {
@@ -431,7 +467,7 @@ class MigrationRunner {
         }
       }
     }
-    phase("Objekte", `${(_p = (_o = plan.drafts) == null ? void 0 : _o.length) != null ? _p : 0}`);
+    phase("objects", `${(_p = (_o = plan.drafts) == null ? void 0 : _o.length) != null ? _p : 0}`);
     const instances = await this.instanceStatus();
     const enums = await this.adapter.getForeignObjectsAsync("enum.*", "enum");
     for (const mapping of (_q = plan.mappings) != null ? _q : []) {
@@ -457,7 +493,7 @@ class MigrationRunner {
       const enumChanges = mapping.enums === false || !mapping.sourceId ? [] : (0, import_settings.planEnums)(enums, mapping.sourceId, mapping.targetId, ((_t = mapping.options) == null ? void 0 : _t.sourceMode) === "remove");
       result.settings.push({ ...mapping, plan: settingsPlan, enumChanges });
     }
-    phase("Einstellungen", `${(_v = (_u = plan.mappings) == null ? void 0 : _u.length) != null ? _v : 0}`);
+    phase("settings", `${(_v = (_u = plan.mappings) == null ? void 0 : _u.length) != null ? _v : 0}`);
     for (const update of (_w = plan.aliases) != null ? _w : []) {
       if (!update.targetId.startsWith("alias.")) {
         result.errors.push({ code: "aliasNotAlias", id: update.targetId });
@@ -476,7 +512,7 @@ class MigrationRunner {
         to: update.alias
       });
     }
-    phase("Aliase", `${(_y = (_x = plan.aliases) == null ? void 0 : _x.length) != null ? _y : 0}`);
+    phase("aliases", `${(_y = (_x = plan.aliases) == null ? void 0 : _x.length) != null ? _y : 0}`);
     if ((_z = plan.dbNames) == null ? void 0 : _z.length) {
       result.dbNames = [];
       for (const n of plan.dbNames) {
@@ -505,10 +541,10 @@ class MigrationRunner {
         result.dbNames.push({ id: n.id, instance: n.instance, from, to, move, range });
       }
     }
-    phase("DB-Namen");
+    phase("DB names");
     if (((_C = plan.tasks) != null ? _C : []).length) {
       this.adapter.log.info(
-        `Pr\xFCfen: lese die Historie von ${this.backend.instance} (Zeitraum und Anzahl je Datenpunkt)`
+        `Check: reading the history from ${this.backend.instance} (period and count per state)`
       );
     }
     if (((_E = (_D = plan.tasks) == null ? void 0 : _D.length) != null ? _E : 0) > 0 && !result.historyAlive) {
@@ -522,7 +558,7 @@ class MigrationRunner {
     const logRange = (id, range, index) => {
       var _a2;
       return this.adapter.log.info(
-        `Pr\xFCfen: Historie ${index + 1} ${id}: ${(_a2 = range == null ? void 0 : range.count) != null ? _a2 : 0} Eintr\xE4ge${range ? ` (${new Date(range.start).toISOString().slice(0, 10)} \u2013 ${new Date(range.end).toISOString().slice(0, 10)})` : ""}`
+        `Check: history ${index + 1} ${id}: ${(_a2 = range == null ? void 0 : range.count) != null ? _a2 : 0} entries${range ? ` (${new Date(range.start).toISOString().slice(0, 10)} \u2013 ${new Date(range.end).toISOString().slice(0, 10)})` : ""}`
       );
     };
     this.backend.lastFallback = void 0;
@@ -536,7 +572,9 @@ class MigrationRunner {
     } : {};
     const fallback = this.backend.lastFallback;
     if (fallback) {
-      this.adapter.log.warn(`Pr\xFCfen: gezielte Abfrage nicht m\xF6glich, Gesamtstatistik gelesen \u2013 ${fallback}`);
+      this.adapter.log.warn(
+        `Check: a query per state was not possible, the statistics of all states were read - ${fallback}`
+      );
       this.backend.lastFallback = void 0;
     }
     if (result.historyAlive && rangeIds.length) {
@@ -544,9 +582,7 @@ class MigrationRunner {
         var _a2, _b2;
         return sum + ((_b2 = (_a2 = ranges[id]) == null ? void 0 : _a2.count) != null ? _b2 : 0);
       }, 0);
-      this.adapter.log.info(
-        `Pr\xFCfen: Historie gelesen \u2013 ${rangeIds.length} Datenpunkte, ${found} Eintr\xE4ge gefunden`
-      );
+      this.adapter.log.info(`Check: history read - ${rangeIds.length} states, ${found} entries found`);
     }
     const targets = /* @__PURE__ */ new Set();
     for (const task of (_I = plan.tasks) != null ? _I : []) {
@@ -570,7 +606,7 @@ class MigrationRunner {
         }
         entry.estimate = estimate.total;
         this.adapter.log.info(
-          `Pr\xFCfen: ${task.target} \u2190 ${task.sources.map((s) => {
+          `Check: ${task.target} \u2190 ${task.sources.map((s) => {
             var _a2, _b2;
             return `${s.id} (${(_b2 = (_a2 = ranges[s.id]) == null ? void 0 : _a2.count) != null ? _b2 : 0})`;
           }).join(
@@ -597,9 +633,9 @@ class MigrationRunner {
       result.history.push(entry);
     }
     result.ok = result.errors.length === 0;
-    phase("Historie", `${(_O = (_N = plan.tasks) == null ? void 0 : _N.length) != null ? _O : 0}`);
+    phase("history", `${(_O = (_N = plan.tasks) == null ? void 0 : _N.length) != null ? _O : 0}`);
     this.adapter.log.info(
-      `Pr\xFCfen fertig in ${Date.now() - t0} ms: ${result.errors.length} Fehler, ${result.warnings.length} Warnungen`
+      `Check finished in ${Date.now() - t0} ms: ${result.errors.length} errors, ${result.warnings.length} warnings`
     );
     return result;
   }
@@ -642,7 +678,7 @@ class MigrationRunner {
     await this.publish(0, "");
     await this.backupObjects(plan);
     await this.saveRun();
-    void this.execute();
+    void this.execute().catch((e) => this.adapter.log.error(`Run failed: ${e.message}`));
     return { runId: this.current.id, check };
   }
   /** "Stop": stops after the current chunk. "Schreiben" again continues */
@@ -676,7 +712,7 @@ class MigrationRunner {
     }
     this.adapter.log.debug(`${run.id}: ${(0, import_messages.logText)(msg)}`);
     if (((_b = this.current) == null ? void 0 : _b.id) === run.id) {
-      void this.adapter.setStateAsync("run.log", JSON.stringify({ runId: run.id, ...entry }), true);
+      void this.adapter.setStateAsync("run.log", JSON.stringify({ runId: run.id, ...entry }), true).catch((e) => this.adapter.log.debug(`run.log not written: ${e.message}`));
     }
   }
   async execute() {
@@ -707,7 +743,7 @@ class MigrationRunner {
         );
       } else {
         run.status = "cancelled";
-        this.adapter.log.info(`Run ${run.id} cancelled - click "Schreiben" again to continue`);
+        this.adapter.log.info(`Run ${run.id} cancelled - click "Write" again to continue`);
       }
     } catch (e) {
       run.status = "failed";
@@ -817,7 +853,7 @@ class MigrationRunner {
     }
     if (sorted.length) {
       this.adapter.log.info(
-        `${run.id}: ${sorted.length} Objekte gel\xF6scht (Sicherung im Lauf, \u201Ezur\xFCcknehmen\u201C stellt sie wieder her)`
+        `${run.id}: ${sorted.length} objects deleted (backed up in the run, a rollback restores them)`
       );
       this.addLog(run, { code: "logObjectsDeleted", args: { count: sorted.length } });
     }
@@ -990,11 +1026,14 @@ class MigrationRunner {
       let lastLine = started;
       const result = await (0, import_transfer.runTransfer)(this.backend, task, {
         chunkSize: this.config.chunkSize,
+        delay: (ms) => this.adapter.delay(ms),
         pauseMs: this.config.chunkPauseMs,
         isCancelled: () => this.cancelRequested,
         ranges,
         onProgress: (p) => {
-          void this.publish((run.taskIndex + p.fraction) / tasks.length, task.target);
+          void this.publish((run.taskIndex + p.fraction) / tasks.length, task.target).catch(
+            (e) => this.adapter.log.debug(`progress not published: ${e.message}`)
+          );
           if (Date.now() - lastLine >= LOG_PROGRESS_MS) {
             lastLine = Date.now();
             this.addLog(run, {
@@ -1064,7 +1103,12 @@ class MigrationRunner {
       const result = await (0, import_transfer.runTransfer)(
         this.backend,
         { ...task, range: { start, end } },
-        { chunkSize: this.config.chunkSize, pauseMs: this.config.chunkPauseMs, ranges: known }
+        {
+          chunkSize: this.config.chunkSize,
+          delay: (ms) => this.adapter.delay(ms),
+          pauseMs: this.config.chunkPauseMs,
+          ranges: known
+        }
       );
       if (result.written) {
         this.addLog(run, { code: "logCatchUp", id: task.target, args: { written: result.stats.written } });
@@ -1153,7 +1197,7 @@ class MigrationRunner {
       if (updated && updated.ts > since) {
         return;
       }
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await this.adapter.delay(500);
     }
     this.adapter.log.warn(`${instance} did not report its entities within 20 s - check the lovelace entities`);
   }
@@ -1197,6 +1241,7 @@ class MigrationRunner {
           { target: to, sources: [{ id: from, priority: 0 }], overlap: { type: "all" } },
           {
             chunkSize: this.config.chunkSize,
+            delay: (ms) => this.adapter.delay(ms),
             pauseMs: this.config.chunkPauseMs,
             isCancelled: () => this.cancelRequested
           }
@@ -1249,7 +1294,7 @@ class MigrationRunner {
       common: { custom: { [n.instance]: { ...custom, aliasId } } }
     });
     if (n.instance !== this.backend.instance || !this.backend.enabledDPs || custom.enabled === false) {
-      await new Promise((resolve) => setTimeout(resolve, 1e3));
+      await this.adapter.delay(1e3);
       return;
     }
     for (let i = 0; i < 40; i++) {
@@ -1258,7 +1303,7 @@ class MigrationRunner {
       if (((_a = config == null ? void 0 : config.aliasId) != null ? _a : "") === aliasId) {
         return;
       }
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await this.adapter.delay(250);
     }
     this.adapter.log.warn(`${n.instance} did not take over the DB name of ${n.id} within 10 s`);
   }
@@ -1333,10 +1378,19 @@ class MigrationRunner {
         continue;
       }
       const before = result.targetRangeBefore;
-      if (before && before.start <= result.written.end && before.end >= result.written.start) {
+      if (!before) {
+        plan.removeHistory.push({
+          target: result.target,
+          start: result.written.start,
+          end: settingsApplied ? Date.now() : result.written.end,
+          written: result.stats.written,
+          ...settingsApplied ? { untilNow: true } : {}
+        });
+        continue;
+      }
+      plan.removeHistory.push(...outsideBefore(result.target, result.written, before, result.stats.written));
+      if (before.start <= result.written.end && before.end >= result.written.start) {
         plan.keepHistory.push(result.target);
-      } else {
-        plan.removeHistory.push({ target: result.target, ...result.written, written: result.stats.written });
       }
     }
     for (const d of (_c = run.dbNames) != null ? _c : []) {
@@ -1345,15 +1399,23 @@ class MigrationRunner {
         continue;
       }
       const before = moved.targetRangeBefore;
-      if (before && before.start <= moved.written.end && before.end >= moved.written.start) {
-        plan.keepHistory.push(d.to);
-      } else {
+      const first = d.to === d.id ? { beforeRestore: true } : {};
+      if (!before) {
         plan.removeHistory.push({
           target: d.to,
-          ...moved.written,
+          start: moved.written.start,
+          end: d.to === d.id ? moved.written.end : Date.now(),
           written: moved.stats.written,
-          ...d.to === d.id ? { beforeRestore: true } : {}
+          ...d.to === d.id ? {} : { untilNow: true },
+          ...first
         });
+        continue;
+      }
+      plan.removeHistory.push(
+        ...outsideBefore(d.to, moved.written, before, moved.stats.written).map((r) => ({ ...r, ...first }))
+      );
+      if (before.start <= moved.written.end && before.end >= moved.written.start) {
+        plan.keepHistory.push(d.to);
       }
     }
     const backup = await this.readJson(`${BACKUP_DIR}/${runId}.json`);
@@ -1390,18 +1452,21 @@ class MigrationRunner {
     for (const id of plan.restore) {
       const obj = backup == null ? void 0 : backup[id];
       if (obj) {
-        await this.adapter.setForeignObjectAsync(id, obj);
+        await this.adapter.setForeignObjectAsync(
+          id,
+          withRemovedCustom(obj, await this.adapter.getForeignObjectAsync(id))
+        );
       }
     }
     for (const id of plan.delete) {
       await this.adapter.delForeignObjectAsync(id);
     }
-    if (plan.delete.length && plan.removeHistory.length) {
-      await new Promise((resolve) => setTimeout(resolve, 1e3));
+    if ((plan.delete.length || plan.removeHistory.some((h) => h.untilNow)) && plan.removeHistory.length) {
+      await this.adapter.delay(1e3);
     }
     const created = new Set(run.createdIds);
     for (const h of plan.removeHistory.filter((x) => !x.beforeRestore)) {
-      const end = created.has(h.target) ? Date.now() : h.end;
+      const end = created.has(h.target) || h.untilNow ? Date.now() : h.end;
       await this.backend.deleteRange(h.target, { start: h.start, end });
     }
     (_b = (_a = this.backend).invalidate) == null ? void 0 : _b.call(_a);
@@ -1428,7 +1493,9 @@ class MigrationRunner {
   isRunId,
   isValidDbName,
   isValidId,
+  outsideBefore,
   safeName,
-  validatePlan
+  validatePlan,
+  withRemovedCustom
 });
 //# sourceMappingURL=MigrationRunner.js.map

@@ -41,7 +41,7 @@ import { mergeLog, RunLog } from './components/RunLog';
 import { converterToAlias } from '../../src/lib/alias/converter';
 import { formatMessage, type Message } from '../../src/lib/messages';
 import type { Connection } from './connection';
-import { language, setLanguage, t } from './i18n';
+import { language, setLanguage, t, type Language } from './i18n';
 import { customSettingsUrl, OPEN_CUSTOMS_EVENT } from './adminLink';
 import { readSession, writeSession, type TabSession, type TreeSession } from './session';
 import {
@@ -178,6 +178,8 @@ interface WholeTree {
     namespaces: string[];
     /** linked objects - their parents are expanded at the start */
     linked: string[];
+    /** nodes open at the start, e.g. alias.0 on the right */
+    open?: string[];
 }
 
 /**
@@ -268,6 +270,8 @@ function useTreeSide(
     // linked objects at the time of loading - their parents are expanded
     const linkedRef = React.useRef<string[]>([]);
     linkedRef.current = whole?.linked ?? [];
+    const openRef = React.useRef<string[]>([]);
+    openRef.current = whole?.open ?? [];
     // used once, for the first load of the same root
     const sessionRef = React.useRef(session);
     const pendingScroll = React.useRef<number>(undefined);
@@ -310,7 +314,12 @@ function useTreeSide(
                     setExpanded(new Set(last.expanded));
                     pendingScroll.current = last.scroll;
                 } else {
-                    setExpanded(new Set(linkedRef.current.flatMap(id => parentsOf(id, ''))));
+                    setExpanded(
+                        new Set([
+                            ...linkedRef.current.flatMap(id => parentsOf(id, '')),
+                            ...openRef.current.flatMap(id => [...parentsOf(id, ''), id]),
+                        ]),
+                    );
                 }
             }
             return;
@@ -602,6 +611,32 @@ function FolderIcon(props: SvgIconProps): React.JSX.Element {
 }
 
 /**
+ * Tree shows the IDs: a tag with a hash
+ *
+ * @param props - icon props
+ */
+function IdIcon(props: SvgIconProps): React.JSX.Element {
+    return (
+        <SvgIcon {...props}>
+            <path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z" />
+        </SvgIcon>
+    );
+}
+
+/**
+ * Tree shows the names: lines of text
+ *
+ * @param props - icon props
+ */
+function NameIcon(props: SvgIconProps): React.JSX.Element {
+    return (
+        <SvgIcon {...props}>
+            <path d="M5 4v3h5.5v12h3V7H19V4z" />
+        </SvgIcon>
+    );
+}
+
+/**
  * Open folder like in the object browser of the admin
  *
  * @param props - icon props
@@ -667,8 +702,15 @@ const ClearableField = React.forwardRef<
  * @param props.value
  * @param props.choices
  * @param props.onChange
+ * @param props.clearTo
  */
-function RootPicker(props: { value: string; choices: string[]; onChange: (v: string) => void }): React.JSX.Element {
+function RootPicker(props: {
+    value: string;
+    choices: string[];
+    onChange: (v: string) => void;
+    /** shown after ✕ (the top of the tree) */
+    clearTo: string;
+}): React.JSX.Element {
     // the whole object tree is shown by name, `*` can be typed
     const label = (v: string): string => (v === ALL_OBJECTS ? t('allObjects') : v);
     const parse = (v: string): string => (v.trim() === label(ALL_OBJECTS) ? ALL_OBJECTS : v.trim());
@@ -684,12 +726,12 @@ function RootPicker(props: { value: string; choices: string[]; onChange: (v: str
             value={props.value}
             inputValue={text}
             onInputChange={(_, v) => setText(v)}
-            onChange={(_, v) => typeof v === 'string' && props.onChange(parse(v))}
+            onChange={(_, v) => props.onChange(typeof v === 'string' && v.trim() ? parse(v) : props.clearTo)}
             renderInput={params => (
                 <TextField
                     {...params}
                     label={t('root')}
-                    onKeyDown={e => e.key === 'Enter' && props.onChange(parse(text))}
+                    onKeyDown={e => e.key === 'Enter' && props.onChange(text.trim() ? parse(text) : props.clearTo)}
                 />
             )}
         />
@@ -736,7 +778,8 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
         const list = [...ids].filter(isDraft);
         return list.filter(id => !list.some(o => o !== id && id.startsWith(`${o}.`)));
     };
-    const [lang, setLang] = React.useState<'de' | 'en'>('de');
+    // the language of the system - set once at the start, its change renders the tab in it
+    const [, setLang] = React.useState<Language>('en');
     const [widths, setWidths] = React.useState<{ left: number; panel: number }>(() => {
         try {
             const w = JSON.parse(window.localStorage.getItem('objectmigrator.widths') ?? '') as {
@@ -828,7 +871,31 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
         severity: 'success' | 'error' | 'info' | 'warning';
         /** offers 'Rückgängig' in the message */
         undo?: () => void;
+        /** long list behind 'Details' (e.g. the conflicts of a read-in) */
+        details?: string[];
     }>();
+    const [toastDetails, setToastDetails] = React.useState(false);
+    /** tree rows: ID part or name first - per tree side, IDs by default (remembered per browser) */
+    const [showIds, setShowIds] = React.useState<Record<'source' | 'target', boolean>>(() => {
+        const read = (side: string): boolean => {
+            try {
+                return window.localStorage.getItem(`objectmigrator.showIds.${side}`) !== '0';
+            } catch {
+                return true;
+            }
+        };
+        return { source: read('source'), target: read('target') };
+    });
+    const switchShowIds = (side: 'source' | 'target'): void => {
+        const on = !showIds[side];
+        setShowIds(prev => ({ ...prev, [side]: on }));
+        try {
+            window.localStorage.setItem(`objectmigrator.showIds.${side}`, on ? '1' : '0');
+        } catch {
+            // only not remembered
+        }
+    };
+    React.useEffect(() => setToastDetails(false), [toast]);
     const [bodyHeight, setBodyHeight] = React.useState(400);
     const bodyRef = React.useRef<HTMLDivElement>(null);
     const mainRef = React.useRef<HTMLDivElement>(null);
@@ -854,6 +921,15 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
         () => ({ namespaces: rootChoices, linked: [...linkedSources] }),
         [rootChoices, linkedSources],
     );
+    const wholeTarget = React.useMemo(
+        () => ({
+            namespaces: rootChoices,
+            linked: [...new Set(state.links.map(l => l.targetId))],
+            // the aliases are open at the start
+            open: ['alias.0'],
+        }),
+        [rootChoices, state.links],
+    );
     const left = useTreeSide(
         socket,
         state.sourceRoot,
@@ -868,7 +944,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
         state.targetRoot,
         state.drafts,
         session?.right,
-        undefined,
+        wholeTarget,
         'objectmigrator.favorites.target',
         values,
     );
@@ -882,15 +958,9 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
             try {
                 await socket.connect();
                 const sysConfig = await socket.getObject('system.config');
-                let stored: string | null = null;
-                try {
-                    stored = window.localStorage.getItem('objectmigrator.lang');
-                } catch {
-                    // no storage
-                }
-                const lang = stored || (sysConfig?.common?.language as string) || 'de';
-                setLanguage(lang);
-                setLang(lang === 'de' ? 'de' : 'en');
+                // the language of the system - the tab has no own switch
+                setLanguage(String(sysConfig?.common?.language ?? 'en'));
+                setLang(language());
                 const inst = await socket.getInstances();
                 const infos: Record<string, InstanceInfo> = {};
                 for (const [id, obj] of Object.entries(inst)) {
@@ -1039,7 +1109,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
     // states of objects created by "Schreiben" (aliases) - read again after the reload
     React.useEffect(() => {
         if (state.targetRoot && Object.keys(right.objects).length) {
-            void socket.getStates(`${state.targetRoot}.*`).then(s => setValues(v => ({ ...v, ...s })));
+            right.patterns.forEach(p => void socket.getStates(p).then(s => setValues(v => ({ ...v, ...s }))));
         }
     }, [socket, state.targetRoot, right.objects]);
 
@@ -1608,12 +1678,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
         const text = [
             t('importedAliases', { n: res.imported.length }),
             res.already.length ? t('importedAlready', { n: res.already.length }) : '',
-            res.conflicts.length
-                ? t('importConflicts', {
-                      n: res.conflicts.length,
-                      list: res.conflicts.map(c => `${c.sourceId} → ${c.linkedTo}`).join(', '),
-                  })
-                : '',
+            res.conflicts.length ? t('importConflicts', { n: res.conflicts.length }) : '',
         ]
             .filter(Boolean)
             .join(' · ');
@@ -1622,6 +1687,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
             severity: res.conflicts.length ? 'warning' : res.imported.length ? 'success' : 'info',
             // take it back right away (FR-56) - later: "Einlesen zurücknehmen" in the panel
             undo: res.imported.length ? () => unimportFromRef.current(nodeId, root) : undefined,
+            details: res.conflicts.length ? res.conflicts.map(c => `${c.sourceId} → ${c.linkedTo}`) : undefined,
         });
     };
 
@@ -1888,6 +1954,15 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                             </Button>
                         </>
                     )}
+                    <Tooltip title={showIds[side] ? t('showNamesHelp') : t('showIdsHelp')}>
+                        <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={() => switchShowIds(side)}
+                        >
+                            {showIds[side] ? <IdIcon fontSize="small" /> : <NameIcon fontSize="small" />}
+                        </IconButton>
+                    </Tooltip>
                     <Tooltip title={t('collapseAll')}>
                         <IconButton
                             size="small"
@@ -1913,13 +1988,11 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                             <Button
                                 size="small"
                                 sx={{ minWidth: 32 }}
-                                disabled={
-                                    side === 'source' ? !root || root === ALL_OBJECTS : root.split('.').length < 2
-                                }
+                                disabled={!root || root === ALL_OBJECTS}
                                 onClick={() => {
-                                    // left: above an adapter instance comes the whole object tree
+                                    // above an adapter instance comes the whole object tree
                                     const up =
-                                        side === 'source' && root.split('.').length <= 2
+                                        root.split('.').length <= 2
                                             ? ALL_OBJECTS
                                             : root.slice(0, root.lastIndexOf('.'));
                                     editor.update(s =>
@@ -1933,11 +2006,10 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                     </Tooltip>
                     <RootPicker
                         value={root}
-                        choices={side === 'source' ? [ALL_OBJECTS, ...rootChoices] : rootChoices}
+                        choices={[ALL_OBJECTS, ...rootChoices]}
+                        clearTo={ALL_OBJECTS}
                         onChange={v =>
-                            side === 'source'
-                                ? editor.update(s => ({ ...s, sourceRoot: v }))
-                                : v !== ALL_OBJECTS && editor.update(s => ({ ...s, targetRoot: v }))
+                            editor.update(s => (side === 'source' ? { ...s, sourceRoot: v } : { ...s, targetRoot: v }))
                         }
                     />
                     <Tooltip title={tree.favorites.size ? t('onlyFavorites') : t('noFavorites')}>
@@ -2027,25 +2099,6 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                         {t('running')} {Number(run.progress || 0).toFixed(1)} %
                     </span>
                 )}
-                <span className="om-lang">
-                    {(['de', 'en'] as const).map(l => (
-                        <span
-                            key={l}
-                            className={l === lang ? 'om-lang-on' : ''}
-                            onClick={() => {
-                                setLanguage(l);
-                                setLang(l);
-                                try {
-                                    window.localStorage.setItem('objectmigrator.lang', l);
-                                } catch {
-                                    // no storage
-                                }
-                            }}
-                        >
-                            {l.toUpperCase()}
-                        </span>
-                    ))}
-                </span>
             </div>
             {view === 'runs' && (
                 <RunsView
@@ -2185,6 +2238,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                             {state.sourceRoot ? (
                                 <ObjectTree
                                     side="source"
+                                    showIds={showIds.source}
                                     rows={left.rows}
                                     scrollRef={left.scrollRef}
                                     onScroll={left.onScroll}
@@ -2301,6 +2355,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                             {state.targetRoot ? (
                                 <ObjectTree
                                     side="target"
+                                    showIds={showIds.target}
                                     rows={right.rows}
                                     scrollRef={right.scrollRef}
                                     onScroll={right.onScroll}
@@ -2953,7 +3008,9 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                     defaultParent={
                         selected?.side === 'target' && right.nodes.get(selected.id)?.type !== 'state'
                             ? selected.id
-                            : state.targetRoot || config.defaultBasePath || 'alias.0'
+                            : (state.targetRoot !== ALL_OBJECTS && state.targetRoot) ||
+                              config.defaultBasePath ||
+                              'alias.0'
                     }
                     linkSource={selected?.side === 'source' && selectedNode?.type !== 'state' ? selected.id : undefined}
                     onClose={() => setApplyTemplateOpen(false)}
@@ -2969,7 +3026,8 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                             );
                         }
                         const targetRoot =
-                            state.targetRoot && basePath.startsWith(`${state.targetRoot}.`)
+                            state.targetRoot === ALL_OBJECTS ||
+                            (state.targetRoot && basePath.startsWith(`${state.targetRoot}.`))
                                 ? state.targetRoot
                                 : basePath;
                         editor.update(() => ({ ...next, targetRoot }));
@@ -3038,7 +3096,7 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
             )}
             <Snackbar
                 open={!!toast}
-                autoHideDuration={toast?.undo ? 10000 : 5000}
+                autoHideDuration={toastDetails ? null : toast?.undo || toast?.details ? 10000 : 5000}
                 onClose={() => setToast(undefined)}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             >
@@ -3063,6 +3121,24 @@ export function App(props: { socket: Connection; dark: boolean }): React.JSX.Ele
                         }
                     >
                         {toast.text}
+                        {toast.details && (
+                            <>
+                                {' '}
+                                <span
+                                    className="om-link"
+                                    onClick={() => setToastDetails(!toastDetails)}
+                                >
+                                    {toastDetails ? t('detailsHide') : t('detailsShow', { n: toast.details.length })}
+                                </span>
+                                {toastDetails && (
+                                    <div className="om-toast-details">
+                                        {toast.details.map(d => (
+                                            <div key={d}>{d}</div>
+                                        ))}
+                                    </div>
+                                )}
+                            </>
+                        )}
                     </Alert>
                 ) : undefined}
             </Snackbar>

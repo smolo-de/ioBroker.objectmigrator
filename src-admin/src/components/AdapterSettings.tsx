@@ -296,9 +296,35 @@ function TableField(props: {
     );
 }
 
+/**
+ * Value of a setting before the run, short
+ *
+ * @param v - value
+ */
+function beforeText(v: unknown): string {
+    if (typeof v === 'boolean') {
+        return v ? t('on') : t('off');
+    }
+    const text = asString(v);
+    return text.length > 24 ? `${text.slice(0, 24)}…` : text;
+}
+
+/**
+ * Two values of a setting are the same - empty and not set count as the same
+ *
+ * @param a - one value
+ * @param b - other value
+ */
+function sameSetting(a: unknown, b: unknown): boolean {
+    const norm = (v: unknown): string => (v === undefined || v === null || v === '' ? '' : JSON.stringify(v));
+    return norm(a) === norm(b);
+}
+
 function JsonForm(props: {
     schema: Schema;
     ctx: Context;
+    /** settings at the target now - a changed field shows its value before */
+    before?: Record<string, unknown> | null;
     onChange: (data: Record<string, unknown>) => void;
     onPick?: (done: (id: string) => void) => void;
 }): React.JSX.Element {
@@ -316,175 +342,204 @@ function JsonForm(props: {
     };
     const set = (key: string, value: unknown): void => props.onChange({ ...ctx.data, [key]: value });
 
+    /** "vorher: …" inside a field whose value the run changes (at the right of the input row) */
+    const withBefore = (key: string, it: Item, el: React.ReactNode): React.ReactNode => {
+        if (!props.before || !el || ['panel', 'header', 'staticText', 'divider'].includes(it.type ?? '')) {
+            return el;
+        }
+        const was = props.before[key];
+        if (sameSetting(was, ctx.data[key])) {
+            return el;
+        }
+        const empty = sameSetting(was, undefined);
+        // a select shows the text of the option
+        // the value of an option may be stored as number or as text
+        const option = it.options?.find(o => String(o.value) === String(was));
+        const wasText = option ? tr(option.label) : asString(was);
+        return (
+            <div
+                key={key}
+                className={`om-changed om-changed-${it.type ?? 'text'}`}
+            >
+                {el}
+                <span
+                    className="om-before"
+                    title={`${t('before')}: ${empty ? t('notSet') : wasText}`}
+                >
+                    {t('before')}: {empty ? '–' : option ? wasText : beforeText(was)}
+                </span>
+            </div>
+        );
+    };
     const render = (items: Record<string, Item> | undefined): React.ReactNode[] =>
-        Object.entries(items ?? {}).map(([key, it]) => {
-            if (evaluate(it.hidden, ctx) === true || (typeof it.hidden === 'string' && evaluate(it.hidden, ctx))) {
-                return null;
-            }
-            const disabled = !!evaluate(it.disabled, ctx);
-            const value = ctx.data[key];
-            const label = tr(it.label);
-            const help = tr(it.help) || undefined;
-            switch (it.type) {
-                case 'panel':
-                    return <React.Fragment key={key}>{render(it.items)}</React.Fragment>;
-                case 'header':
-                    return (
-                        <Typography
-                            key={key}
-                            variant="subtitle2"
-                            sx={{ mt: 1 }}
-                        >
-                            {tr(it.text)}
-                        </Typography>
-                    );
-                case 'staticText':
-                    return (
-                        <div
-                            key={key}
-                            className="om-muted"
-                        >
-                            {tr(it.text) || label}
-                        </div>
-                    );
-                case 'divider':
-                    return <hr key={key} />;
-                case 'checkbox':
-                    return (
-                        <FormControlLabel
-                            key={key}
-                            disabled={disabled}
-                            control={
-                                <Checkbox
-                                    size="small"
-                                    checked={!!value}
-                                    onChange={e => set(key, e.target.checked)}
-                                />
-                            }
-                            label={label}
-                            title={help}
-                        />
-                    );
-                case 'select':
-                    return (
-                        <TextField
-                            key={key}
-                            select
-                            size="small"
-                            fullWidth
-                            margin="dense"
-                            disabled={disabled}
-                            label={label}
-                            helperText={help}
-                            value={(it.options ?? []).some(o => o.value === value) ? JSON.stringify(value) : ''}
-                            onChange={e => set(key, JSON.parse(e.target.value))}
-                        >
-                            {(it.options ?? []).map(o => (
-                                <MenuItem
-                                    key={JSON.stringify(o.value)}
-                                    value={JSON.stringify(o.value)}
-                                >
-                                    {tr(o.label)}
-                                </MenuItem>
-                            ))}
-                        </TextField>
-                    );
-                case 'table':
-                    return (
-                        <TableField
-                            key={key}
-                            label={label}
-                            help={help}
-                            columns={(it.items as unknown as TableColumn[]) ?? []}
-                            value={Array.isArray(value) ? (value as Record<string, unknown>[]) : []}
-                            tr={tr}
-                            onChange={rows => set(key, rows)}
-                        />
-                    );
-                case 'pattern': {
-                    const text = (it.pattern ?? '').replace(/\$\{([^}]+)\}/g, (_, e: string) =>
-                        asString(evaluate(e, ctx)),
-                    );
-                    return (
-                        <TextField
-                            key={key}
-                            size="small"
-                            fullWidth
-                            margin="dense"
-                            disabled
-                            label={label}
-                            value={text}
-                        />
-                    );
-                }
-                case 'number':
-                case 'slider':
-                    return (
-                        <TextField
-                            key={key}
-                            size="small"
-                            fullWidth
-                            margin="dense"
-                            type="number"
-                            disabled={disabled}
-                            label={label}
-                            helperText={help}
-                            slotProps={{ htmlInput: { min: it.min, max: it.max, step: it.step } }}
-                            value={value ?? ''}
-                            onChange={e => set(key, e.target.value === '' ? undefined : Number(e.target.value))}
-                        />
-                    );
-                case 'objectId':
-                    return (
-                        <div
-                            key={key}
-                            className="om-row-fields"
-                        >
-                            <TextField
+        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- field and render call each other (panels)
+        Object.entries(items ?? {}).map(([key, it]) => withBefore(key, it, field(key, it)));
+    const field = (key: string, it: Item): React.ReactNode => {
+        if (evaluate(it.hidden, ctx) === true || (typeof it.hidden === 'string' && evaluate(it.hidden, ctx))) {
+            return null;
+        }
+        const disabled = !!evaluate(it.disabled, ctx);
+        const value = ctx.data[key];
+        const label = tr(it.label);
+        const help = tr(it.help) || undefined;
+        switch (it.type) {
+            case 'panel':
+                return <React.Fragment key={key}>{render(it.items)}</React.Fragment>;
+            case 'header':
+                return (
+                    <Typography
+                        key={key}
+                        variant="subtitle2"
+                        sx={{ mt: 1 }}
+                    >
+                        {tr(it.text)}
+                    </Typography>
+                );
+            case 'staticText':
+                return (
+                    <div
+                        key={key}
+                        className="om-muted"
+                    >
+                        {tr(it.text) || label}
+                    </div>
+                );
+            case 'divider':
+                return <hr key={key} />;
+            case 'checkbox':
+                return (
+                    <FormControlLabel
+                        key={key}
+                        disabled={disabled}
+                        control={
+                            <Checkbox
                                 size="small"
-                                fullWidth
-                                margin="dense"
-                                disabled={disabled}
-                                label={label}
-                                helperText={help}
-                                value={asString(value)}
-                                onChange={e => set(key, e.target.value)}
+                                checked={!!value}
+                                onChange={e => set(key, e.target.checked)}
                             />
-                            {props.onPick && !disabled && (
-                                <IconButton
-                                    size="small"
-                                    title={t('pickObject')}
-                                    onClick={() => props.onPick!(id => set(key, id))}
-                                >
-                                    🔍
-                                </IconButton>
-                            )}
-                        </div>
-                    );
-                case 'text':
-                case 'autocomplete':
-                case 'color':
-                case 'password':
-                case undefined:
-                    return (
+                        }
+                        label={label}
+                        title={help}
+                    />
+                );
+            case 'select':
+                return (
+                    <TextField
+                        key={key}
+                        select
+                        size="small"
+                        fullWidth
+                        margin="dense"
+                        disabled={disabled}
+                        label={label}
+                        helperText={help}
+                        value={(it.options ?? []).some(o => o.value === value) ? JSON.stringify(value) : ''}
+                        onChange={e => set(key, JSON.parse(e.target.value))}
+                    >
+                        {(it.options ?? []).map(o => (
+                            <MenuItem
+                                key={JSON.stringify(o.value)}
+                                value={JSON.stringify(o.value)}
+                            >
+                                {tr(o.label)}
+                            </MenuItem>
+                        ))}
+                    </TextField>
+                );
+            case 'table':
+                return (
+                    <TableField
+                        key={key}
+                        label={label}
+                        help={help}
+                        columns={(it.items as unknown as TableColumn[]) ?? []}
+                        value={Array.isArray(value) ? (value as Record<string, unknown>[]) : []}
+                        tr={tr}
+                        onChange={rows => set(key, rows)}
+                    />
+                );
+            case 'pattern': {
+                const text = (it.pattern ?? '').replace(/\$\{([^}]+)\}/g, (_, e: string) => asString(evaluate(e, ctx)));
+                return (
+                    <TextField
+                        key={key}
+                        size="small"
+                        fullWidth
+                        margin="dense"
+                        disabled
+                        label={label}
+                        value={text}
+                    />
+                );
+            }
+            case 'number':
+            case 'slider':
+                return (
+                    <TextField
+                        key={key}
+                        size="small"
+                        fullWidth
+                        margin="dense"
+                        type="number"
+                        disabled={disabled}
+                        label={label}
+                        helperText={help}
+                        slotProps={{ htmlInput: { min: it.min, max: it.max, step: it.step } }}
+                        value={value ?? ''}
+                        onChange={e => set(key, e.target.value === '' ? undefined : Number(e.target.value))}
+                    />
+                );
+            case 'objectId':
+                return (
+                    <div
+                        key={key}
+                        className="om-row-fields"
+                    >
                         <TextField
-                            key={key}
                             size="small"
                             fullWidth
                             margin="dense"
-                            type={it.type === 'password' ? 'password' : 'text'}
                             disabled={disabled}
                             label={label}
                             helperText={help}
                             value={asString(value)}
                             onChange={e => set(key, e.target.value)}
                         />
-                    );
-                default:
-                    // fields the editor cannot show (sendTo, tables, …) - keep their value
-                    return null;
-            }
-        });
+                        {props.onPick && !disabled && (
+                            <IconButton
+                                size="small"
+                                title={t('pickObject')}
+                                onClick={() => props.onPick!(id => set(key, id))}
+                            >
+                                🔍
+                            </IconButton>
+                        )}
+                    </div>
+                );
+            case 'text':
+            case 'autocomplete':
+            case 'color':
+            case 'password':
+            case undefined:
+                return (
+                    <TextField
+                        key={key}
+                        size="small"
+                        fullWidth
+                        margin="dense"
+                        type={it.type === 'password' ? 'password' : 'text'}
+                        disabled={disabled}
+                        label={label}
+                        helperText={help}
+                        value={asString(value)}
+                        onChange={e => set(key, e.target.value)}
+                    />
+                );
+            default:
+                // fields the editor cannot show (sendTo, tables, …) - keep their value
+                return null;
+        }
+    };
 
     return <div className="om-form">{render(props.schema.schema.items)}</div>;
 }
@@ -529,6 +584,7 @@ function JsonFallback(props: {
  * @param props.active
  * @param props.fromSource
  * @param props.overridden
+ * @param props.before - setting at the target now
  * @param props.customObj
  * @param props.onToggle
  * @param props.onChange
@@ -544,6 +600,8 @@ function AdapterBlock(props: {
     active: boolean;
     fromSource: boolean;
     overridden: boolean;
+    /** setting at the target now (null: none) */
+    before: Record<string, unknown> | null;
     customObj: Context['customObj'];
     onToggle: (on: boolean, defaults: Record<string, unknown>) => void;
     onChange: (data: Record<string, unknown>) => void;
@@ -559,6 +617,11 @@ function AdapterBlock(props: {
             cancelled = true;
         };
     }, [props.socket, adapter]);
+    const changed = props.before
+        ? [...new Set([...Object.keys(props.before), ...Object.keys(props.data)])].filter(
+              k => sameSetting(props.before![k], props.data[k]) === false,
+          ).length
+        : 0;
     const ctx: Context = {
         data: props.data,
         customObj: props.customObj,
@@ -597,6 +660,18 @@ function AdapterBlock(props: {
                     )}
                     {props.fromSource && <span className="om-chip">{t('fromSource')}</span>}
                     {props.overridden && <span className="om-dot om-dot-override" />}
+                    {props.active && !props.before && <span className="om-chip om-chip-new">{t('settingNew')}</span>}
+                    {props.active && props.before && changed > 0 && (
+                        <span
+                            className="om-chip om-chip-changed"
+                            title={t('settingChangedHelp')}
+                        >
+                            {t('settingChanged', { n: changed })}
+                        </span>
+                    )}
+                    {!props.active && props.before?.enabled !== false && props.before && (
+                        <span className="om-chip om-chip-changed">{t('settingOff')}</span>
+                    )}
                 </span>
                 <IconButton
                     size="small"
@@ -610,6 +685,7 @@ function AdapterBlock(props: {
                     <JsonForm
                         schema={schema}
                         ctx={ctx}
+                        before={props.before}
                         onChange={props.onChange}
                         onPick={props.onPick}
                     />
@@ -712,6 +788,7 @@ export function AdapterSettings(props: {
                         active={active}
                         fromSource={fromSource}
                         overridden={!!overrides[key]}
+                        before={existing ?? null}
                         customObj={customObj}
                         onToggle={(on, defaults) => {
                             if (on) {

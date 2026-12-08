@@ -149,12 +149,10 @@ export class Connection {
      */
     public async getStatesBelow(path: string): Promise<Record<string, ObjInfo>> {
         const clean = path.replace(/\.?\*?$/, '');
-        if (!clean) {
-            return {};
-        }
+        // '' = all states of the installation
         const [err, objects] = await this.call<[string | null, Record<string, ObjInfo>]>(
             'getForeignObjects',
-            `${clean}.*`,
+            clean ? `${clean}.*` : '*',
             'state',
         );
         return err ? {} : (objects ?? {});

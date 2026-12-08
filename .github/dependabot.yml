@@ -1,24 +1,36 @@
 version: 2
 updates:
-  - package-ecosystem: npm
-    directory: "/"
-    schedule:
-      interval: monthly
-      day: 2
-      time: "00:05"
-      timezone: Europe/Berlin
-    open-pull-requests-limit: 5
-    assignees:
-      - smolo-de
-    versioning-strategy: increase
+    - package-ecosystem: npm
+      directory: '/'
+      schedule:
+          # random time once a month (minute hour day) - spreads the load on the ioBroker infrastructure
+          interval: cron
+          cronjob: '27 3 24 * *'
+          timezone: Europe/Berlin
+      # wait a week before a new version is taken - less risk from hijacked packages
+      cooldown:
+          default-days: 7
+      open-pull-requests-limit: 15
+      assignees:
+          - smolo-de
+      versioning-strategy: increase
+      ignore:
+          # @types/node follows the node.js version the adapter supports, not the newest one
+          - dependency-name: '@types/node'
+            update-types: ['version-update:semver-major']
+          # typescript-eslint (via @iobroker/eslint-config) supports TypeScript < 6.1 only - take a new
+          # major version by hand once the lint tools support it
+          - dependency-name: 'typescript'
+            update-types: ['version-update:semver-major']
 
-  - package-ecosystem: github-actions
-    directory: "/"
-    schedule:
-      interval: monthly
-      day: 2
-      time: "00:05"
-      timezone: Europe/Berlin
-    open-pull-requests-limit: 5
-    assignees:
-      - smolo-de
+    - package-ecosystem: github-actions
+      directory: '/'
+      schedule:
+          interval: cron
+          cronjob: '44 3 24 * *'
+          timezone: Europe/Berlin
+      cooldown:
+          default-days: 7
+      open-pull-requests-limit: 15
+      assignees:
+          - smolo-de

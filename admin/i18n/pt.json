@@ -1,5 +1,4 @@
 {
-    "objectmigrator adapter settings": "Configurações do adaptador para objectmigrator",
     "History instance": "Instância de histórico",
     "Values per storeState chunk": "Valores por bloco storeState",
     "Pause between chunks (ms)": "Pausa entre pedaços (ms)",

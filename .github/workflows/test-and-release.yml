@@ -2,7 +2,7 @@ name: Test and Release
 
 # Runs on every push to main, on pull requests and on version tags. A version tag (vX.Y.Z) also
 # makes a release (npm + GitHub release), see the job "deploy". Can be started by hand as well
-# (Actions → "Test and Release" → "Run workflow"), with the options below.
+# (Actions → "Test and Release" → "Run workflow").
 on:
     push:
         branches: ['main']
@@ -16,67 +16,61 @@ on:
                 description: 'End-to-end test with js-controller, admin and history (about 5 minutes)'
                 type: boolean
                 default: true
-            all-os:
-                description: 'Adapter tests also on Windows and macOS'
-                type: boolean
-                default: false
 
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
+    group: ${{ github.ref }}
     cancel-in-progress: true
 
 permissions:
     contents: read
 
 jobs:
-    # Quick checks: types (backend + admin tab), lint, known vulnerabilities of the dependencies
+    # Quick checks: types (backend + admin tab), lint, package files - official ioBroker action
     check-and-lint:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
+            - uses: ioBroker/testing-action-check@v2
               with:
                   node-version: 22.x
-                  cache: npm
-            - run: npm ci
-            - run: npm run check
-            - run: npm run lint
+                  type-checking: true
+                  lint: true
             # production dependencies only - the admin tab is bundled, its packages are dev dependencies
             - run: npm audit --omit=dev --audit-level=high
 
-    # Unit tests, package checks and the integration test of @iobroker/testing
+    # Unit tests and the integration test of @iobroker/testing - official ioBroker action
     adapter-tests:
         needs: check-and-lint
         runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
             matrix:
-                node-version: [22.x, 24.x]
-                os: ${{ inputs.all-os && fromJSON('["ubuntu-latest","windows-latest","macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
+                node-version: [22.x, 24.x, 26.x]
+                os: [ubuntu-latest, windows-latest, macos-latest]
+                # macOS only with Node 24 - macOS runners are scarce and often wait a long time
+                exclude:
+                    - os: macos-latest
+                      node-version: 22.x
+                    - os: macos-latest
+                      node-version: 26.x
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
+            - uses: ioBroker/testing-action-adapter@v1
               with:
                   node-version: ${{ matrix.node-version }}
-                  cache: npm
-            - run: npm ci
-            - run: npm run build
-            - run: npm run test:ts
-            - run: npm run test:package
-            - run: npm run test:integration
+                  os: ${{ matrix.os }}
+                  build: true
 
     # The adapter in a real ioBroker with the history adapter: migration, conversion, alias remap,
-    # references, rollback (test/e2e/e2e.test.js)
+    # references, rollback (test/e2e/*.test.js)
     e2e:
         needs: adapter-tests
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.e2e }}
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
+            - uses: actions/checkout@v5
+            - uses: actions/setup-node@v5
               with:
-                  node-version: 22.x
+                  node-version: 24.x
                   cache: npm
             - run: npm ci
             - run: npm run build
@@ -91,15 +85,16 @@ jobs:
     # Release on a version tag (vX.Y.Z). Needs trusted publishing at npm:
     # https://docs.npmjs.com/trusted-publishers
     deploy:
-        needs: [check-and-lint, adapter-tests]
+        needs: [check-and-lint, adapter-tests, e2e]
         if: startsWith(github.ref, 'refs/tags/v')
         runs-on: ubuntu-latest
         permissions:
             id-token: write
             contents: write
         steps:
+            # npm: trusted publishing (OIDC) - no token, set up at npmjs.com → package → Settings → Trusted Publisher
             - uses: ioBroker/testing-action-deploy@v1
               with:
-                  node-version: 22.x
+                  node-version: 24.x
                   build: true
                   github-token: ${{ secrets.GITHUB_TOKEN }}

@@ -80,7 +80,7 @@ src-admin/src/               Admin-Tab
 ## 3. Message-API (UI ↔ Adapter)
 
 Alle Aufrufe über `sendTo('objectmigrator.N', <command>, payload)`. Angenommen werden nur Nachrichten
-des Admin (D-18, [docs/security.md](../security.md)).
+des Admin (D-18, [doc/security.md](../security.md)).
 
 | Command | Zweck |
 |---|---|

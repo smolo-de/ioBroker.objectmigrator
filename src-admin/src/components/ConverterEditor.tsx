@@ -38,6 +38,7 @@ function preview(c: ValueConverter, val: unknown): string {
  * @param props.sourceValue
  * @param props.sourceStates
  * @param props.writeable
+ * @param props.forHistory
  * @param props.onChange
  */
 export function ConverterEditor(props: {
@@ -47,6 +48,8 @@ export function ConverterEditor(props: {
     /** common.states of the source - offered for the value table */
     sourceStates?: Record<string, string>;
     writeable: boolean;
+    /** the target is no alias: the conversion only changes the copied history */
+    forHistory?: boolean;
     onChange: (c: ValueConverter | undefined) => void;
 }): React.JSX.Element {
     const c = props.value ?? {};
@@ -68,55 +71,54 @@ export function ConverterEditor(props: {
         ...(props.sourceStates ? Object.keys(props.sourceStates).slice(0, 2) : []),
     ].filter(v => v !== undefined && v !== null);
 
+    /** a group of fields with a heading and one line of help */
+    const group = (title: string, help: string, body: React.ReactNode): React.JSX.Element => (
+        <div className="om-conv-group">
+            <div className="om-conv-head">{title}</div>
+            <div className="om-conv-help">{help}</div>
+            {body}
+        </div>
+    );
+
     return (
         <div className="om-conv">
+            <div className="om-conv-intro">{props.forHistory ? t('convIntroHistory') : t('convIntroAlias')}</div>
+            {isConverting(c) && samples.length > 0 && (
+                <div className="om-conv-live">
+                    {t('preview')}: {samples.map(v => preview(c, v)).join(' · ')}
+                </div>
+            )}
             {!expert && (
                 <>
-                    <div className="om-row-fields">
-                        <TextField
-                            select
-                            size="small"
-                            margin="dense"
-                            label={t('convTo')}
-                            value={c.to ?? ''}
-                            onChange={e => set({ to: (e.target.value || undefined) as ValueConverter['to'] })}
-                            sx={{ flex: 1 }}
-                        >
-                            <MenuItem value="">{t('keepType')}</MenuItem>
-                            <MenuItem value="number">{t('toNumber')}</MenuItem>
-                            <MenuItem value="string">{t('toText')}</MenuItem>
-                            <MenuItem value="boolean">{t('toBoolean')}</MenuItem>
-                        </TextField>
-                        <TextField
-                            size="small"
-                            margin="dense"
-                            type="number"
-                            label={t('decimals')}
-                            value={c.decimals ?? ''}
-                            onChange={e => set({ decimals: num(e.target.value) })}
-                            sx={{ width: 120 }}
-                        />
-                    </div>
-                    <div className="om-row-fields">
-                        <TextField
-                            size="small"
-                            margin="dense"
-                            type="number"
-                            label={t('factor')}
-                            value={c.factor ?? ''}
-                            placeholder="1"
-                            onChange={e => set({ factor: num(e.target.value) })}
-                        />
-                        <TextField
-                            size="small"
-                            margin="dense"
-                            type="number"
-                            label={t('offset')}
-                            value={c.offset ?? ''}
-                            placeholder="0"
-                            onChange={e => set({ offset: num(e.target.value) })}
-                        />
-                    </div>
+                    {group(
+                        t('convGroupType'),
+                        t('convGroupTypeHelp'),
+                        <div className="om-row-fields">
+                            <TextField
+                                select
+                                size="small"
+                                margin="dense"
+                                label={t('convTo')}
+                                value={c.to ?? ''}
+                                onChange={e => set({ to: (e.target.value || undefined) as ValueConverter['to'] })}
+                                sx={{ flex: 1 }}
+                            >
+                                <MenuItem value="">{t('keepType')}</MenuItem>
+                                <MenuItem value="number">{t('toNumber')}</MenuItem>
+                                <MenuItem value="string">{t('toText')}</MenuItem>
+                                <MenuItem value="boolean">{t('toBoolean')}</MenuItem>
+                            </TextField>
+                            <TextField
+                                size="small"
+                                margin="dense"
+                                type="number"
+                                label={t('decimals')}
+                                value={c.decimals ?? ''}
+                                onChange={e => set({ decimals: num(e.target.value) })}
+                                sx={{ width: 170 }}
+                            />
+                        </div>,
+                    )}
                     {c.to === 'string' && (
                         <TextField
                             size="small"
@@ -128,91 +130,125 @@ export function ConverterEditor(props: {
                             onChange={e => set({ suffix: e.target.value || undefined })}
                         />
                     )}
-                    <FormControlLabel
-                        control={
-                            <Checkbox
+                    {group(
+                        t('convGroupCalc'),
+                        t('convGroupCalcHelp'),
+                        <div className="om-row-fields om-conv-calc">
+                            <span className="om-muted">{t('convTarget')} =</span>
+                            <span className="om-muted">{t('convSource')} ×</span>
+                            <TextField
                                 size="small"
-                                checked={!!c.invert}
-                                onChange={e => set({ invert: e.target.checked || undefined })}
+                                margin="dense"
+                                type="number"
+                                label={t('factor')}
+                                value={c.factor ?? ''}
+                                placeholder="1"
+                                onChange={e => set({ factor: num(e.target.value) })}
+                                sx={{ flex: 1, minWidth: 0 }}
                             />
-                        }
-                        label={t('invert')}
-                    />
-                    <TextField
-                        size="small"
-                        margin="dense"
-                        fullWidth
-                        multiline
-                        minRows={1}
-                        label={t('valueTable')}
-                        helperText={t('valueTableHelp')}
-                        value={table}
-                        onChange={e => setTable(e.target.value)}
-                        onBlur={() => set({ map: textToTable(table) })}
-                    />
-                    {props.sourceStates && !c.map && (
-                        <Button
-                            size="small"
-                            onClick={() => {
-                                const map = { ...props.sourceStates };
-                                setTable(tableToText(map));
-                                set({ map });
-                            }}
-                        >
-                            {t('valueTable')} {t('fromStates')}
-                        </Button>
+                            <span className="om-muted">+</span>
+                            <TextField
+                                size="small"
+                                margin="dense"
+                                type="number"
+                                label={t('offset')}
+                                value={c.offset ?? ''}
+                                placeholder="0"
+                                onChange={e => set({ offset: num(e.target.value) })}
+                                sx={{ flex: 1, minWidth: 0 }}
+                            />
+                        </div>,
+                    )}
+                    {group(
+                        t('convGroupValues'),
+                        t('convGroupValuesHelp'),
+                        <>
+                            <FormControlLabel
+                                control={
+                                    <Checkbox
+                                        size="small"
+                                        checked={!!c.invert}
+                                        onChange={e => set({ invert: e.target.checked || undefined })}
+                                    />
+                                }
+                                label={t('invert')}
+                            />
+                            <TextField
+                                size="small"
+                                margin="dense"
+                                fullWidth
+                                multiline
+                                minRows={1}
+                                label={t('valueTable')}
+                                placeholder={'0=Aus\n1=An'}
+                                helperText={t('valueTableHelp')}
+                                value={table}
+                                onChange={e => setTable(e.target.value)}
+                                onBlur={() => set({ map: textToTable(table) })}
+                            />
+                            {props.sourceStates && !c.map && (
+                                <Button
+                                    size="small"
+                                    onClick={() => {
+                                        const map = { ...props.sourceStates };
+                                        setTable(tableToText(map));
+                                        set({ map });
+                                    }}
+                                >
+                                    {t('valueTable')} {t('fromStates')}
+                                </Button>
+                            )}
+                        </>,
                     )}
                 </>
             )}
-            <FormControlLabel
-                control={
-                    <Checkbox
-                        size="small"
-                        checked={expert}
-                        onChange={e => {
-                            setExpert(e.target.checked);
-                            if (e.target.checked) {
-                                // start with what the simple fields create
-                                set({ read: fns.read ?? 'val', write: fns.write });
-                            } else {
-                                set({ read: undefined, write: undefined });
-                            }
-                        }}
-                    />
-                }
-                label={t('expert')}
-            />
-            {expert && (
-                <>
-                    <TextField
-                        size="small"
-                        margin="dense"
-                        fullWidth
-                        multiline
-                        label={t('readExpr')}
-                        value={c.read ?? ''}
-                        onChange={e => set({ read: e.target.value })}
-                    />
-                    {props.writeable && (
+            <div className="om-conv-group">
+                <div className="om-conv-head">{t('convGroupExpert')}</div>
+                <FormControlLabel
+                    control={
+                        <Checkbox
+                            size="small"
+                            checked={expert}
+                            onChange={e => {
+                                setExpert(e.target.checked);
+                                if (e.target.checked) {
+                                    // start with what the simple fields create
+                                    set({ read: fns.read ?? 'val', write: fns.write });
+                                } else {
+                                    set({ read: undefined, write: undefined });
+                                }
+                            }}
+                        />
+                    }
+                    label={t('expert')}
+                />
+                {expert && (
+                    <>
                         <TextField
                             size="small"
                             margin="dense"
                             fullWidth
                             multiline
-                            label={t('writeExpr')}
-                            value={c.write ?? ''}
-                            onChange={e => set({ write: e.target.value })}
+                            label={t('readExpr')}
+                            value={c.read ?? ''}
+                            onChange={e => set({ read: e.target.value })}
                         />
-                    )}
-                </>
-            )}
+                        {props.writeable && (
+                            <TextField
+                                size="small"
+                                margin="dense"
+                                fullWidth
+                                multiline
+                                label={t('writeExpr')}
+                                value={c.write ?? ''}
+                                onChange={e => set({ write: e.target.value })}
+                            />
+                        )}
+                    </>
+                )}
+            </div>
             {isConverting(c) && (
                 <div className="om-muted om-conv-preview">
-                    {samples.length > 0 && (
-                        <div>
-                            {t('preview')}: {samples.map(v => preview(c, v)).join(' · ')}
-                        </div>
-                    )}
                     {!expert && <code>read: {fns.read}</code>}
                     {!expert && fns.write && <code>write: {fns.write}</code>}
                 </div>

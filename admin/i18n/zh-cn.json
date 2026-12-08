@@ -1,5 +1,4 @@
 {
-    "objectmigrator adapter settings": "objectmigrator的适配器设置",
     "History instance": "历史实例",
     "Values per storeState chunk": "每个 storeState 块的值",
     "Pause between chunks (ms)": "块之间的暂停（毫秒）",

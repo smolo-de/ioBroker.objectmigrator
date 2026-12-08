@@ -19,16 +19,16 @@
         },
         "titleLang": {
             "en": "Object Migrator",
-            "de": "Objektmigrator",
-            "ru": "Мигратор объектов",
-            "pt": "Migrador de objetos",
-            "nl": "Objectmigrator",
-            "fr": "Migrateur d'objets",
-            "it": "Migratore di oggetti",
-            "es": "Migrador de objetos",
-            "pl": "Migrator obiektów",
-            "uk": "Мігратор об'єктів",
-            "zh-cn": "对象迁移器"
+            "de": "Object Migrator",
+            "ru": "Object Migrator",
+            "pt": "Object Migrator",
+            "nl": "Object Migrator",
+            "fr": "Object Migrator",
+            "it": "Object Migrator",
+            "es": "Object Migrator",
+            "pl": "Object Migrator",
+            "uk": "Object Migrator",
+            "zh-cn": "Object Migrator"
         },
         "desc": {
             "en": "Migrate object settings and history data to alias objects or objects of another adapter",
@@ -43,16 +43,8 @@
             "uk": "Перенесіть параметри об’єкта та дані історії до псевдонімів об’єктів або об’єктів іншого адаптера",
             "zh-cn": "将对象设置和历史数据迁移到别名对象或另一个适配器的对象"
         },
-        "authors": [
-            "smolo-de <9969181+smolo-de@users.noreply.github.com>"
-        ],
-        "keywords": [
-            "alias",
-            "migration",
-            "history",
-            "settings",
-            "custom"
-        ],
+        "authors": ["smolo-de <smolo-dev@mail.de>"],
+        "keywords": ["alias", "migration", "history", "settings", "custom"],
         "licenseInformation": {
             "type": "free",
             "license": "MIT"
@@ -62,6 +54,10 @@
         "enabled": true,
         "extIcon": "https://raw.githubusercontent.com/smolo-de/ioBroker.objectmigrator/main/admin/objectmigrator.png",
         "readme": "https://github.com/smolo-de/ioBroker.objectmigrator/blob/main/README.md",
+        "docs": {
+            "en": "doc/en/README.md",
+            "de": "doc/de/README.md"
+        },
         "loglevel": "info",
         "tier": 3,
         "mode": "daemon",
@@ -89,7 +85,7 @@
             "singleton": false,
             "name": {
                 "en": "Object Migrator",
-                "de": "Objekt-Migrator",
+                "de": "Object Migrator",
                 "ru": "Object Migrator",
                 "pt": "Object Migrator",
                 "nl": "Object Migrator",

@@ -1,5 +1,4 @@
 {
-    "objectmigrator adapter settings": "Налаштування адаптера для objectmigrator",
     "History instance": "Примірник історії",
     "Values per storeState chunk": "Значення на послідовність storeState",
     "Pause between chunks (ms)": "Пауза між фрагментами (мс)",

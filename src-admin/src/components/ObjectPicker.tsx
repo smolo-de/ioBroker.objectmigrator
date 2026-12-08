@@ -16,6 +16,8 @@ import { language, t } from '../i18n';
 import type { ObjInfo } from '../model';
 
 const MAX = 300;
+/** without a path the whole installation is searched - from this many letters on */
+const MIN_ALL = 3;
 
 /**
  * Name of an object in the language of the user
@@ -31,11 +33,12 @@ function objName(obj: ObjInfo): string {
 }
 
 /**
- * Selection of a state (instead of typing the ID): searches below a start path, filters by ID and name
+ * Selection of a state (instead of typing the ID): searches below a start path - or in all objects -
+ * and filters by ID and name
  *
  * @param props - start path and callbacks
  * @param props.socket - connection
- * @param props.start - path to start with, e.g. the root of the source tree
+ * @param props.start - path to start with, e.g. the root of the source tree ('' = all objects)
  * @param props.onSelect - called with the chosen ID
  * @param props.onClose - dialog closed
  */
@@ -49,12 +52,23 @@ export function ObjectPicker(props: {
     const [filter, setFilter] = React.useState('');
     const [objects, setObjects] = React.useState<Record<string, ObjInfo>>();
     const [loading, setLoading] = React.useState(false);
+    // several terms with , or | - one of them is enough (like the tree filter)
+    const terms = filter
+        .toLowerCase()
+        .split(/[,|]/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    const all = !path.replace(/\.?\*?$/, '');
+    const waitForText = all && filter.trim().length < MIN_ALL;
 
     React.useEffect(() => {
+        if (waitForText) {
+            return;
+        }
         let cancelled = false;
         const timer = setTimeout(() => {
             setLoading(true);
-            props.socket
+            void props.socket
                 .getStatesBelow(path)
                 .then(o => !cancelled && setObjects(o))
                 .catch(() => !cancelled && setObjects({}))
@@ -64,12 +78,19 @@ export function ObjectPicker(props: {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [path, props.socket]);
+        // the whole installation is read once, the filter works on it
+        // (dependencies on purpose incomplete)
+    }, [path, props.socket, waitForText]);
 
-    const text = filter.trim().toLowerCase();
-    const list = Object.entries(objects ?? {})
-        .filter(([id, obj]) => !text || id.toLowerCase().includes(text) || objName(obj).toLowerCase().includes(text))
-        .sort(([a], [b]) => a.localeCompare(b));
+    const list = waitForText
+        ? []
+        : Object.entries(objects ?? {})
+              .filter(
+                  ([id, obj]) =>
+                      !terms.length ||
+                      terms.some(s => id.toLowerCase().includes(s) || objName(obj).toLowerCase().includes(s)),
+              )
+              .sort(([a], [b]) => a.localeCompare(b));
 
     return (
         <Dialog
@@ -80,12 +101,15 @@ export function ObjectPicker(props: {
         >
             <DialogTitle>{t('pickObject')}</DialogTitle>
             <DialogContent>
+                <div className="om-muted">{t('pickIntro')}</div>
                 <div className="om-row-fields">
                     <TextField
                         size="small"
                         margin="dense"
                         fullWidth
                         label={t('pickPath')}
+                        placeholder={t('allObjects')}
+                        helperText={t('pickPathHelp')}
                         value={path}
                         onChange={e => setPath(e.target.value.trim())}
                     />
@@ -94,12 +118,18 @@ export function ObjectPicker(props: {
                         margin="dense"
                         fullWidth
                         autoFocus
-                        label={t('filter')}
+                        label={t('filterNameId')}
+                        placeholder="temp, kuehl"
+                        helperText={t('filterNameIdHelp')}
                         value={filter}
                         onChange={e => setFilter(e.target.value)}
                     />
                 </div>
                 {loading && <LinearProgress />}
+                {waitForText && <div className="om-hint-box">{t('pickTypeMore', { n: MIN_ALL })}</div>}
+                {!waitForText && !loading && objects && !list.length && (
+                    <div className="om-hint-box">{t('pickNone')}</div>
+                )}
                 <List
                     dense
                     className="om-picker-list"
@@ -110,10 +140,15 @@ export function ObjectPicker(props: {
                             onClick={() => props.onSelect(id)}
                         >
                             <ListItemText
-                                primary={id}
-                                secondary={[objName(obj), obj.common?.role, obj.common?.unit]
-                                    .filter(Boolean)
-                                    .join(' · ')}
+                                primary={
+                                    <>
+                                        <b>{objName(obj) || id.split('.').pop()}</b>{' '}
+                                        <span className="om-muted">
+                                            {[obj.common?.role, obj.common?.unit].filter(Boolean).join(' · ')}
+                                        </span>
+                                    </>
+                                }
+                                secondary={<span className="om-id">{id}</span>}
                             />
                         </ListItemButton>
                     ))}

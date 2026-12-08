@@ -12,12 +12,11 @@ import React from 'react';
 import type { MigrationRun, RollbackPlan, RunSummary } from '../../../src/lib/migration/types';
 import { formatMessage } from '../../../src/lib/messages';
 import type { Connection } from '../connection';
-import { language, t } from '../i18n';
+import { language, locale, t } from '../i18n';
 import { RunLog } from './RunLog';
 
-const fmtTime = (ts?: number): string =>
-    ts ? new Date(ts).toLocaleString(language() === 'de' ? 'de-DE' : 'en-GB') : '';
-const fmtNum = (n: number): string => n.toLocaleString(language() === 'de' ? 'de-DE' : 'en-GB');
+const fmtTime = (ts?: number): string => (ts ? new Date(ts).toLocaleString(locale()) : '');
+const fmtNum = (n: number): string => n.toLocaleString(locale());
 
 /**
  * Details of one run: results per target

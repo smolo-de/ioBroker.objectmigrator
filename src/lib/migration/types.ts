@@ -176,7 +176,15 @@ export interface RunSummary {
 /** What a rollback does - shown before it is executed */
 export interface RollbackPlan {
     /** History values removed per target (written range) */
-    removeHistory: { target: string; start: number; end: number; written: number; beforeRestore?: boolean }[];
+    removeHistory: {
+        target: string;
+        start: number;
+        end: number;
+        written: number;
+        beforeRestore?: boolean;
+        /** up to the moment of the rollback (the target logged with the settings of the run) */
+        untilNow?: boolean;
+    }[];
     /** Targets that had values before in the written range: their history is kept */
     keepHistory: string[];
     /** Objects restored from the backup (state before the run) */

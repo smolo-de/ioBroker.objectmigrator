@@ -43,7 +43,7 @@ const day0 = startOfDay(Date.UTC(2025, 0, 10, 12));
 const series = (count: number, from: number, step: number, val = 1): HistoryEntry[] =>
     Array.from({ length: count }, (_, i) => ({ ts: from + i * step, val: val + i, ack: true }));
 
-const noSleep = (): Promise<void> => Promise.resolve();
+const noDelay = (): Promise<void> => Promise.resolve();
 
 describe('history/transfer', () => {
     it('nextDay steps to the next local midnight', () => {
@@ -72,7 +72,7 @@ describe('history/transfer', () => {
             sources: [{ id: 'old.0.temp' }, { id: 'new.0.temp', priority: 1 }],
             overlap: { type: 'all' },
         };
-        const result = await runTransfer(backend, task, { chunkSize: 10, pauseMs: 0, sleep: noSleep });
+        const result = await runTransfer(backend, task, { chunkSize: 10, pauseMs: 0, delay: noDelay });
 
         const target = backend.data['alias.0.Wp.temp'];
         const ts = target.map(x => x.ts);
@@ -92,12 +92,12 @@ describe('history/transfer', () => {
         const backend = new FakeBackend();
         backend.data.src = series(30 * 100, day0, (24 * HOUR) / 100); // 30 days, 100 values per day
         let pauses = 0;
-        const sleep = (): Promise<void> => {
+        const countPause = (): Promise<void> => {
             pauses++;
             return Promise.resolve();
         };
         const task: TransferTask = { target: 'tgt', sources: [{ id: 'src' }], overlap: { type: 'all' } };
-        const result = await runTransfer(backend, task, { chunkSize: 1000, pauseMs: 1000, sleep });
+        const result = await runTransfer(backend, task, { chunkSize: 1000, pauseMs: 1000, delay: countPause });
         expect(backend.data.tgt.length).to.equal(3000);
         expect(backend.storeCalls).to.equal(3);
         expect(pauses).to.equal(3);
@@ -108,8 +108,8 @@ describe('history/transfer', () => {
         const backend = new FakeBackend();
         backend.data.src = series(30, day0, HOUR);
         const task: TransferTask = { target: 'tgt', sources: [{ id: 'src' }], overlap: { type: 'all' } };
-        await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, sleep: noSleep });
-        const second = await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, sleep: noSleep });
+        await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, delay: noDelay });
+        const second = await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, delay: noDelay });
         expect(second.stats.written).to.equal(0);
         expect(second.stats.skippedExisting).to.equal(30);
         expect(backend.data.tgt.length).to.equal(30);
@@ -124,7 +124,7 @@ describe('history/transfer', () => {
         const first = await runTransfer(backend, task, {
             chunkSize: 5000,
             pauseMs: 0,
-            sleep: noSleep,
+            delay: noDelay,
             isCancelled: () => days >= 1,
             onProgress: () => {
                 days++;
@@ -134,7 +134,7 @@ describe('history/transfer', () => {
         expect(backend.data.tgt.length).to.be.lessThan(24 * 21);
 
         // "Schreiben" clicked again
-        const second = await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, sleep: noSleep });
+        const second = await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, delay: noDelay });
         expect(second.cancelled).to.equal(undefined);
         expect(second.stats.skippedExisting).to.equal(backend.data.tgt.length - second.stats.written);
         expect(backend.data.tgt.length).to.equal(24 * 21);
@@ -154,7 +154,7 @@ describe('history/transfer', () => {
         const res = await runTransfer(backend, task, {
             chunkSize: 5000,
             pauseMs: 0,
-            sleep: noSleep,
+            delay: noDelay,
             // the range as cached 20 minutes ago
             ranges: { src: { start: now - 3 * HOUR, end: now - 20 * 60_000, count: 2 }, tgt: undefined },
         });
@@ -167,7 +167,7 @@ describe('history/transfer', () => {
         backend.data.src = series(10, day0, HOUR);
         backend.data.tgt = [{ ts: day0 + 2 * HOUR, val: 'live', ack: true }];
         const task: TransferTask = { target: 'tgt', sources: [{ id: 'src' }], overlap: { type: 'all' } };
-        const result = await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, sleep: noSleep });
+        const result = await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, delay: noDelay });
         expect(result.targetRangeBefore).to.deep.equal({ start: day0 + 2 * HOUR, end: day0 + 2 * HOUR });
         expect(backend.data.tgt.length).to.equal(10);
         expect(backend.data.tgt.find(x => x.ts === day0 + 2 * HOUR)!.val).to.equal('live');
@@ -184,7 +184,7 @@ describe('history/transfer', () => {
             overlap: { type: 'cut', at: cut, oldSourceIds: ['old'] },
             range: { start: day0 + 12 * HOUR },
         };
-        await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, sleep: noSleep });
+        await runTransfer(backend, task, { chunkSize: 5000, pauseMs: 0, delay: noDelay });
         const tgt = backend.data.tgt.sort((a, b) => a.ts - b.ts);
         expect(tgt[0].ts).to.equal(day0 + 12 * HOUR);
         expect(tgt.every(x => (x.ts < cut ? (x.val as number) < 1000 : (x.val as number) >= 1000))).to.equal(true);

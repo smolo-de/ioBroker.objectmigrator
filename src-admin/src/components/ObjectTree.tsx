@@ -29,6 +29,8 @@ export interface DragPayload {
 /** Props of the tree */
 export interface ObjectTreeProps {
     side: 'source' | 'target';
+    /** the ID part first, the name grey behind it (instead of the name first) */
+    showIds?: boolean;
     rows: Row[];
     scrollRef: React.RefObject<HTMLDivElement | null>;
     onScroll: () => void;
@@ -72,7 +74,7 @@ export interface ObjectTreeProps {
     enumsOf?: (id: string) => string[] | undefined;
 }
 
-const TYPE_ICON: Record<string, string> = {
+export const TYPE_ICON: Record<string, string> = {
     device: '🖥️',
     channel: '📂',
     folder: '📁',
@@ -83,7 +85,7 @@ const TYPE_ICON: Record<string, string> = {
     meta: '🗂️',
 };
 
-function formatValue(state: ioBroker.State | null | undefined, unit?: string): string {
+export function formatValue(state: ioBroker.State | null | undefined, unit?: string): string {
     if (!state) {
         return '';
     }
@@ -209,7 +211,7 @@ export function ObjectTree(props: ObjectTreeProps): React.JSX.Element {
                     )
                         .filter(
                             ([k, v]) =>
-                                /^(history|sql|influxdb)\./.test(k) &&
+                                /^history\./.test(k) &&
                                 typeof v?.aliasId === 'string' &&
                                 v.aliasId.trim() &&
                                 v.aliasId.trim() !== node.id,
@@ -280,8 +282,10 @@ export function ObjectTree(props: ObjectTreeProps): React.JSX.Element {
                             </span>
                             <span className="om-type">{TYPE_ICON[node.type] ?? '📄'}</span>
                             <span className={`om-name ${isState ? '' : 'om-name-node'}`}>
-                                {nodeName(node, lang)}
-                                {nodeName(node, lang) !== node.part && <span className="om-part">{node.part}</span>}
+                                {props.showIds ? node.part : nodeName(node, lang)}
+                                {nodeName(node, lang) !== node.part && (
+                                    <span className="om-part">{props.showIds ? nodeName(node, lang) : node.part}</span>
+                                )}
                             </span>
                             {node.draft && <span className="om-chip om-chip-draft">{t('draft')}</span>}
                             {props.isDeleted?.(node.id) && (

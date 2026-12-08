@@ -9,6 +9,8 @@ import {
     FormControlLabel,
     LinearProgress,
     TextField,
+    Tooltip,
+    IconButton,
 } from '@mui/material';
 import React from 'react';
 import { formatMessage } from '../../../src/lib/messages';
@@ -16,7 +18,6 @@ import type { DataRange } from '../../../src/lib/history/types';
 import type { CheckResult } from '../../../src/lib/migration/types';
 import type { Connection } from '../connection';
 import { language, t } from '../i18n';
-import { HISTORY_ADAPTERS } from '../model';
 
 /** One redirection: the object stores under another name at a logging instance */
 interface DbNameRow {
@@ -78,6 +79,8 @@ export function DbNameDialog(props: {
     }, [to, move]);
 
     const entry = check?.dbNames?.[0];
+    /** a new name is typed - before that there is nothing to show */
+    const changing = to.trim() !== props.current.trim();
     const unchanged = !!entry && entry.from === entry.to;
     return (
         <Dialog
@@ -88,7 +91,13 @@ export function DbNameDialog(props: {
         >
             <DialogTitle>{t('dbNameChange')}</DialogTitle>
             <DialogContent>
-                <div className="om-id">{props.id}</div>
+                <div className="om-muted">{t('dbNameExplain')}</div>
+                <div
+                    className="om-id"
+                    style={{ marginTop: 8 }}
+                >
+                    {props.id}
+                </div>
                 <div className="om-muted">
                     {props.instance} · {t('dbStoredAs')} „{props.current || t('dbNameOwn')}“
                 </div>
@@ -112,8 +121,8 @@ export function DbNameDialog(props: {
                     }
                     label={canMove ? t('dbNameMove') : t('dbNameMoveOnly', { instance: props.historyInstance })}
                 />
-                {!check && !error && <LinearProgress />}
-                {entry && (
+                {changing && !check && !error && <LinearProgress />}
+                {changing && entry && (
                     <div className="om-check-list">
                         „{entry.from}“ → „{entry.to}“
                         {entry.move && (
@@ -129,7 +138,7 @@ export function DbNameDialog(props: {
                         )}
                     </div>
                 )}
-                {[...(check?.errors ?? []), ...(check?.warnings ?? [])].map((m, i) => (
+                {(changing ? [...(check?.errors ?? []), ...(check?.warnings ?? [])] : []).map((m, i) => (
                     <Alert
                         key={i}
                         severity={check?.errors.includes(m) ? 'error' : 'warning'}
@@ -157,7 +166,7 @@ export function DbNameDialog(props: {
                 <Button onClick={props.onClose}>{t('cancel')}</Button>
                 <Button
                     variant="contained"
-                    disabled={!check?.ok || unchanged || busy || props.running}
+                    disabled={!changing || !check?.ok || unchanged || busy || props.running}
                     onClick={() => {
                         setBusy(true);
                         void props.socket
@@ -192,28 +201,37 @@ export function DbNamesOf(props: {
     onChange?: (instance: string, current: string) => void;
 }): React.JSX.Element | null {
     const rows = Object.entries(props.custom ?? {}).filter(
-        ([key, v]) => HISTORY_ADAPTERS.includes(key.split('.')[0]) && v && typeof v === 'object',
+        // only the history adapter - sql/influxdb are not supported for history
+        ([key, v]) => key.split('.')[0] === 'history' && v && typeof v === 'object',
     ) as [string, { aliasId?: unknown }][];
     if (!rows.length) {
         return null;
     }
     return (
         <div className="om-dbnames-of">
+            <div className="om-dbnames-title">
+                {t('dbNameInDb')}
+                <Tooltip title={t('dbNameExplain')}>
+                    <span className="om-info"> ⓘ</span>
+                </Tooltip>
+            </div>
             {rows.map(([instance, v]) => {
                 const name = typeof v.aliasId === 'string' ? v.aliasId.trim() : '';
                 return (
                     <div key={instance}>
-                        <span className="om-muted">
-                            {instance} {t('dbStoredAs')}{' '}
-                        </span>
-                        {name ? <b>{name}</b> : <span className="om-muted">{t('dbNameOwn')}</span>}
+                        <span className="om-muted">{instance}</span>
+                        <span className="om-muted"> → </span>
+                        {name ? <b>{name}</b> : <span>{t('dbNameOwn')}</span>}
                         {props.onChange && (
-                            <Button
-                                size="small"
-                                onClick={() => props.onChange!(instance, name)}
-                            >
-                                {t('dbNameChangeShort')}
-                            </Button>
+                            <Tooltip title={t('dbNameChange')}>
+                                <IconButton
+                                    size="small"
+                                    sx={{ ml: 0.5, p: 0.25 }}
+                                    onClick={() => props.onChange!(instance, name)}
+                                >
+                                    <span style={{ fontSize: 13 }}>✎</span>
+                                </IconButton>
+                            </Tooltip>
                         )}
                     </div>
                 );

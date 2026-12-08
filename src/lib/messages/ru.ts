@@ -1,0 +1,60 @@
+/* Texts of the messages in ru - generated from the translations, en is the reference */
+import type { MessageCode } from '../messages';
+
+const texts: Partial<Record<MessageCode, string>> = {
+    basePathNotAlias: 'Путь должен начинаться с "alias.0"',
+    basePathEmptySegment: 'Пустая часть в позиции {pos}',
+    basePathForbidden: 'Часть "{part}" содержит недопустимые символы',
+    draftDuplicate: 'ID используется в черновике дважды',
+    draftTypeConflict: 'Уже существует как {type}',
+    draftNoSource: 'Нет источника: создаётся без alias.id - не выдаёт значений, пока не связан источник',
+    sourceMissing: 'Источник {source} не существует',
+    targetMissing: 'Цель не существует и не входит в черновик',
+    instanceMissingSkipped: '{key}: экземпляр {instance} не установлен - пропущено',
+    instanceMissingCopied: '{key}: экземпляр {instance} не установлен - настройки всё равно переносятся',
+    instanceDisabled: '{key}: экземпляр {instance} отключён',
+    targetHasSettings: '{key}: у цели уже есть настройки - объединено, приоритет у источника',
+    doubleLogging: '{key}: остаётся активным у источника - протоколируют и источник, и цель (двойное протоколирование)',
+    lovelaceDuplicate: '{key}: одинаковая сущность у источника и цели - измените имя у цели',
+    historyNotRunning: 'Экземпляр истории {instance} не запущен',
+    taskTargetTwice: 'Цель используется более чем в одной задаче истории',
+    taskSourceTwice: 'Источник {source} указан дважды',
+    retentionDeletes:
+        'Срок хранения ({days} дней) удалит перенесённые значения - задайте другой срок хранения (напр. 0 = хранить всегда)',
+    aliasNotAlias: 'Только объекты ниже alias.0 могут получить alias.id',
+    renameMissing: '{id} не существует',
+    renameArea:
+        '{id}: переименовывать можно только объекты ниже alias.0 или 0_userdata.0 - объекты адаптера создаются адаптером заново',
+    renameInside: '{id}: новый ID не может быть старым ID или находиться под ним',
+    renameExists: '{id} уже существует - выберите другой новый ID',
+    renameType: '{id}: объекты типа {type} нельзя переименовать',
+    renameDbName:
+        '{id} протоколирует под именем в БД {name} - новый объект использует то же имя, его история не копируется и не удаляется',
+    logRenamed: 'Переименовано: {from} → {to} ({values} значений, {aliases} алиасов, {enums} комнат/функций)',
+    logRenameHistoryDeleted: 'История {count} старых ID удалена (резервная копия: {dir})',
+    aliasTargetMissing: 'Алиас не существует',
+    invalidId: 'Недопустимый ID объекта "{value}"',
+    invalidExpression: 'Формула "{value}" недопустима: {reason}',
+    logStart: 'Запуск начат: {objects} новых объектов, {targets} целей истории, {settings} настроек',
+    logObjects: '{count} объектов создано',
+    logObjectsDeleted: '{count} объектов удалено (в резервной копии запуска)',
+    logTask:
+        '{written} значений записано, {existing} уже существовали, {overlap} пропущено (перекрытие), {read} прочитано - {seconds} с',
+    logTaskProgress: 'до {day}: пока записано {written} значений',
+    logNoHistory: '{count} целей без истории у их источников',
+    logSettings: 'Настройки записаны: {targets} целей, {sources} источников изменено',
+    logAliases: '{count} алиасов переназначено',
+    logDbName: '{instance} теперь хранит как "{to}" (ранее "{from}"), {written} значений перенесено',
+    dbNameNoSettings: 'У {instance} нет настроек у этого объекта',
+    dbNameUnchanged: 'Имя в БД остаётся "{name}"',
+    dbNameNoMove: '{instance}: меняется только настройка - мигратор переносит значения только для {history}',
+    dbNameInstance: 'Не протоколирующий экземпляр: {instance}',
+    logCatchUp: 'Дозаписано {written} значений, которые источник запротоколировал во время копирования',
+    logDone: 'Завершено: {written} значений записано, {existing} уже существовали - {seconds} с',
+    logStopped: 'Остановлено - повторное "Записать" продолжает, уже имеющиеся значения пропускаются',
+    logFailed: 'Ошибка: {error}',
+    logAbort: 'Прерывание: запуск останавливается и откатывается',
+    logRolledBack: 'Откачено: {history} историй удалено, {restored} объектов восстановлено, {deleted} удалено',
+};
+
+export default texts;

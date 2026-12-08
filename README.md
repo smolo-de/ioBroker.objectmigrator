@@ -1,114 +1,67 @@
-![Logo](admin/objectmigrator.png)
+<img src="admin/objectmigrator.png" width="96" alt="Object Migrator">
+
 # ioBroker.objectmigrator
 
 [![NPM version](https://img.shields.io/npm/v/iobroker.objectmigrator.svg)](https://www.npmjs.com/package/iobroker.objectmigrator)
 [![Downloads](https://img.shields.io/npm/dm/iobroker.objectmigrator.svg)](https://www.npmjs.com/package/iobroker.objectmigrator)
-![Number of Installations](https://iobroker.live/badges/objectmigrator-installed.svg)
-![Current version in stable repository](https://iobroker.live/badges/objectmigrator-stable.svg)
 
-**Tests:** ![Test and Release](https://github.com/smolo-de/ioBroker.objectmigrator/workflows/Test%20and%20Release/badge.svg)
+[![NPM](https://nodei.co/npm/iobroker.objectmigrator.png?downloads=true)](https://nodei.co/npm/iobroker.objectmigrator/)
 
-## Object migrator adapter for ioBroker
+**Tests:** [![Test and Release](https://github.com/smolo-de/ioBroker.objectmigrator/workflows/Test%20and%20Release/badge.svg)](https://github.com/smolo-de/ioBroker.objectmigrator/actions/workflows/test-and-release.yml)
 
-Migrates **history values** and **object settings** from the objects of one adapter to **alias
-objects** or to the objects of another adapter. The typical case: a device is delivered by a new
-adapter from now on. The alias should contain both histories without a gap, and all settings
-(history, lovelace, telegram, influxdb, …) should be kept.
+> **Disclaimer:** This is a private project, developed in my spare time. It is not an official ioBroker product and not affiliated with the ioBroker GmbH. Use it at your own risk – there is no warranty and no guaranteed support. Questions and bug reports are welcome as [GitHub issues](https://github.com/smolo-de/ioBroker.objectmigrator/issues).
 
-**Priorities:** 1. the history stays complete, 2. simple handling. General alias editing is done by
-[ioBroker.alias-manager](https://github.com/iobroker-community-adapters/ioBroker.alias-manager) –
-this adapter is for the **migration**.
+**A device gets a new adapter – and its history and settings should come along.** Object Migrator moves **history values** and **object settings** (history, Lovelace, rooms, …) from the objects of one adapter to **aliases** or to the objects of another adapter. You see everything before it happens: nothing is written before "Write", and every run can be rolled back.
 
-> Status: **in development** – not for production use yet.
->
-> The adapter changes objects and writes history data. **Make a full backup before the first
-> "Write".** Use at your own risk and without warranty – see [Disclaimer](#disclaimer).
->
-> Deutsch: [README.de.md](README.de.md) · German user guide: [docs/de/README.md](docs/de/README.md)
+> Status: **in development**. The adapter changes objects and writes history data – **make a full backup before the first "Write"** (e.g. with BackItUp, including the data of the history adapter).
 
-### Features
+Documentation: [Deutsch](doc/de/README.md) · [English](doc/en/README.md)
 
-- **Mapping editor** (admin tab): two object trees, links by drag & drop shown as lines, adapter
-  icons per state, create mode that mirrors a structure below a base path, templates.
-- **History migration** through the history adapter (≥ 5.2.0): read → merge → `storeState` into the
-  target. Several sources per target (overlap rules: switch, all, prefer, cut), conversion with the
-  same formula as `alias.read`, values with an existing timestamp are skipped – writing again never
-  writes twice.
-- **Settings** of all adapters (`common.custom`), smartName, rooms/functions – with the adapters' own
-  forms (`jsonCustom`) to change them per state.
-- **Nothing is written before "Write"** – "Check" shows everything first. Nothing changes at the
-  source by default.
-- **History of runs with rollback**, **references** (where old IDs are used in scripts, VIS,
-  lovelace, adapter configurations).
+![Object Migrator](doc/img/en/uebersicht.png)
 
-### Usage
+## Features
 
-Admin → tab **"Object Migrator"**:
+**View and check first**
 
-1. Left: choose where the source is shown from ("Show from") (adapter instance or any node).
-2. Right: **Create mode** → base path (e.g. `alias.0.devices.thermostat`) → choose what to link (every
-   mirrored value, only values with adapter settings, or none) → **Mirror**.
-3. Link the new adapter: drag a node onto a node (matched by path/name) or a state onto a state. The
-   choice above the lines decides whether dragging onto an alias sets the read state (default), the
-   write state (`alias.id = { read, write }`), or asks each time.
-4. Adjust on the right (rename, remove, conversion, settings), preview the history (📈).
-5. **Check** → **Write**. Every run can be rolled back in **History of runs**.
+- **Before/after** of every adapter setting at the target: new, changed (with the old value in the field) or switched off
+- **Check** (dry run): warnings such as double logging, which settings go where, how many history values per target
+- **History preview** of source, target and the result in one chart
+- **References**: where the old IDs are still used (scripts, adapter configurations, Lovelace, aliases, rooms, VIS)
 
-### Requirements
+**Move**
 
-- js-controller ≥ 6.0.11, admin ≥ 7.6.20, Node.js ≥ 22
-- history ≥ 5.2.0 for the history migration (one instance, chosen in the instance settings)
+- **Adapter change directly**: old state → new state, history and settings, without an alias
+- **Switch to an alias**: create aliases (create mode, templates) that read live from the source and get its history and settings
+- **Re-point an alias**: several sources per target with overlap rules (switch, all, prefer, cut); separate read/write IDs
+- **Conversion** per source: type, factor/offset, decimals, invert, value table or own formula – live for aliases, also for the copied history
 
-### Installation from GitHub
+**Change and clean up**
 
-The adapter is not in the ioBroker repository yet. Install the branch `dev`, which contains the built
-files:
+- **Rename** the ID of own objects (`alias.0`, `0_userdata.0`) – value, history, aliases and rooms come along
+- **DB name** of the history adapter (alias ID), optionally moving the values
+- **History & adapters**: count, delete a period, thin out, restore from a backup, switch adapters off
+- **Delete** objects as part of a run
 
-- Admin → Adapters → GitHub icon "Install from custom URL" → "Custom":
-  `https://github.com/smolo-de/ioBroker.objectmigrator/tree/dev`
-- or on the console: `iobroker url https://github.com/smolo-de/ioBroker.objectmigrator/tree/dev`
+**Safe**
 
-Then add an instance ("+" in the admin or `iobroker add objectmigrator`). `/tree/dev` matters: without a
-branch `main` is installed, which has no built files.
+- Nothing changes at the source by default; every run is backed up and can be **rolled back** in "History of runs"
+- Plans can be saved, exported and imported; a run goes on when the admin is closed
 
-## Documentation
+The history is transferred with the **history adapter**. History in SQL or InfluxDB is not transferred – their **settings** at the object are.
 
-| File | Content |
-|---|---|
-| [docs/de/README.md](docs/de/README.md) | User guide (German) |
-| [docs/security.md](docs/security.md) | Security check: attack surface, formula rules, dependencies |
-| [docs/requirements/](docs/requirements/README.md) | Requirements (German): use cases, settings and history migration, alias model, UI, architecture, non-functional requirements, decisions |
+## Settings
 
-## Development
+- **History instance** – the history adapter instance used for the history (default `history.0`)
+- **Values per storeState chunk / pause between chunks** – how fast the history is written
+- **Default base path for create mode** – e.g. `alias.0`
+- **Copy settings of not installed adapters** – also take over settings of adapters that are not installed here
 
-| Command | Purpose |
-|---|---|
-| `npm run build` | Backend (TypeScript) and admin tab |
-| `npm run build:tab` | Admin tab only (`src-admin/` → `admin/tab.html`, Vite) |
-| `npm run check` | Type check (backend and tab) |
-| `npm run lint` | ESLint (`@iobroker/eslint-config`) |
-| `npm run test:ts` | Unit tests (`src/**/*.test.ts`, `src-admin/src/**/*.test.ts`) |
-| `npm run test:package` / `test:integration` | package files / adapter start with js-controller |
-| `npm run test:e2e` | End-to-end test against a running ioBroker with history (see below) |
-| `npm run dev:start` | Start the local test ioBroker (admin: http://127.0.0.1:8081) |
-| `npm run dev:deploy` | Build, copy into the local ioBroker, restart the instance |
+## More documents
 
-Local test system (once): `npx @iobroker/dev-server@0.8 setup`, then in `.dev-server/default`:
-`npm install iobroker.history@5.2.0` and `node node_modules/iobroker.js-controller/iobroker.js add history`.
-Remove `iobroker.objectmigrator` from `.dev-server/default/package.json` – `npm run dev:deploy`
-copies the adapter (a symlink is not found by js-controller, and npm would replace the copy).
-`dev-server watch` does not work on Windows 11 (it calls the removed `wmic.exe`).
-
-`test/e2e/dbnames.test.js` (part of `npm run test:e2e`) sets, resolves and rolls back the DB name
-(`aliasId`) of a throw-away state with moving its values. Run the end-to-end tests on a throw-away
-instance (`OM_INSTANCE=objectmigrator.N`) to keep their runs out of the history of the instance you
-work with.
-
-**CI:** "Test and Release" (check, lint, `npm audit`, unit/integration tests, end-to-end test with
-js-controller, admin and history; release on a version tag) runs on every push to `main` and on pull
-requests. "CodeQL security analysis" runs on pushes, pull requests and weekly. Dependabot proposes
-updates once a month; merging them automatically is off (needs the secret `AUTO_MERGE_TOKEN`, see
-`.github/workflows/dependabot-auto-merge.yml`).
+- [doc/security.md](doc/security.md) – security check: attack surface, formula rules, dependencies
+- [doc/requirements/](doc/requirements/README.md) – requirements (German): use cases, settings and history migration, alias model, UI, architecture
+- [doc/development.md](doc/development.md) – building, tests, local test system, CI
+- [GUIDELINES.md](GUIDELINES.md) and [RELEASING.md](RELEASING.md) – rules for every change and the release checklist
 
 ## Disclaimer
 
@@ -127,18 +80,21 @@ updates once a month; merging them automatically is off (needs the secret `AUTO_
   of their respective holders. Use of them does not imply any affiliation with or endorsement by them.
 
 ## Changelog
+
 <!--
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
 
 ### **WORK IN PROGRESS**
-* (smolo-de) initial release
+
+- (smolo-de) initial release
 
 ## License
+
 MIT License
 
-Copyright (c) 2026 smolo-de
+Copyright (c) 2026 smolo-de <smolo-dev@mail.de>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -21,12 +21,13 @@ import {
     type TargetOptions,
     type TreeNode,
     type ValueConverter,
+    hasLogging,
 } from '../model';
 import { AdapterSettings } from './AdapterSettings';
 import { ConverterEditor } from './ConverterEditor';
 import { DbNamesOf } from './DbNamesView';
 import { HelpButton, HelpTopics } from './Help';
-import { CustomIcons, type InstanceInfo } from './ObjectTree';
+import { CustomIcons, type InstanceInfo, TYPE_ICON, formatValue } from './ObjectTree';
 
 /** Props of the panel */
 export interface PropertiesPanelProps {
@@ -111,22 +112,35 @@ function Field(props: {
     );
 }
 
+/** "alle auf/zu" of the panel: count of clicks and the wanted state */
+const SectionsContext = React.createContext<{ count: number; open: boolean }>({ count: 0, open: true });
+
 /**
- * Collapsible section of the panel
+ * Collapsible section of the panel - follows "alle auf/zu" of the panel
  *
  * @param props
  * @param props.title
  * @param props.open
  * @param props.badge
+ * @param props.keepClosed
  * @param props.children
  */
 function Section(props: {
     title: string;
     open?: boolean;
     badge?: string;
+    /** not opened by "alle aufklappen" (e.g. the conversion) */
+    keepClosed?: boolean;
     children: React.ReactNode;
 }): React.JSX.Element {
     const [open, setOpen] = React.useState(props.open ?? true);
+    // "alle auf/zu" of the panel
+    const all = React.useContext(SectionsContext);
+    React.useEffect(() => {
+        if (all.count && !(all.open && props.keepClosed)) {
+            setOpen(all.open);
+        }
+    }, [all.count]);
     return (
         <div className="om-section">
             <div
@@ -213,6 +227,7 @@ function SourceCustom(props: {
  * @param props - component props
  * @param props.alias - `common.alias` of the object
  * @param props.imported - the mapping is read into the plan
+ * @param props.nameOf - name of an object
  * @param props.onSelect - show a source in the left tree
  * @param props.onImport - read this mapping in (only without links)
  * @param props.onUnimport - take the read-in mapping back
@@ -220,6 +235,8 @@ function SourceCustom(props: {
 function AliasNow(props: {
     alias: unknown;
     imported: boolean;
+    /** name of an object, '' if unknown */
+    nameOf: (id: string) => string;
     onSelect: (id: string) => void;
     onImport?: () => void;
     onUnimport?: () => void;
@@ -238,7 +255,13 @@ function AliasNow(props: {
                 props.onSelect(id);
             }}
         >
-            {id}
+            {props.nameOf(id) ? (
+                <>
+                    <b>{props.nameOf(id)}</b> <span className="om-id">{id}</span>
+                </>
+            ) : (
+                id
+            )}
         </a>
     );
     return (
@@ -276,6 +299,127 @@ function AliasNow(props: {
             )}
         </div>
     );
+}
+
+/**
+ * Buttons "alle zuklappen / aufklappen" for the sections of the panel
+ *
+ * @param props - component props
+ * @param props.onAll - open or close all
+ */
+function SectionsSwitch(props: { onAll: (open: boolean) => void }): React.JSX.Element {
+    return (
+        <div className="om-sections-switch">
+            <Tooltip title={t('sectionsClose')}>
+                <IconButton
+                    size="small"
+                    color="primary"
+                    onClick={() => props.onAll(false)}
+                >
+                    <span style={{ fontSize: 14 }}>⊟</span>
+                </IconButton>
+            </Tooltip>
+            <Tooltip title={t('sectionsOpen')}>
+                <IconButton
+                    size="small"
+                    color="primary"
+                    onClick={() => props.onAll(true)}
+                >
+                    <span style={{ fontSize: 14 }}>⊞</span>
+                </IconButton>
+            </Tooltip>
+        </div>
+    );
+}
+
+/**
+ * Head of the panel: kind, name, ID with copy, chips, current value, actions
+ *
+ * @param props - component props
+ * @param props.node - the object
+ * @param props.value - its current state
+ * @param props.chips - extra chips (alias, draft, …)
+ * @param props.actions - buttons at the right of the name
+ */
+function PanelHead(props: {
+    node: TreeNode;
+    value: ioBroker.State | null | undefined;
+    chips?: React.ReactNode;
+    actions?: React.ReactNode;
+}): React.JSX.Element {
+    const { node } = props;
+    const common = node.obj?.common ?? {};
+    const [copied, setCopied] = React.useState(false);
+    const value = node.type === 'state' ? formatValue(props.value, common.unit as string | undefined) : '';
+    return (
+        <div className="om-head">
+            <div className="om-head-top">
+                <span className="om-head-icon">{TYPE_ICON[node.type] ?? '📄'}</span>
+                <span className="om-head-name">{nodeName(node, language())}</span>
+                {value && (
+                    <span
+                        className="om-head-value"
+                        title={props.value?.ack === false ? t('notAck') : undefined}
+                    >
+                        {value}
+                    </span>
+                )}
+                {props.actions}
+            </div>
+            <div className="om-head-id">
+                <code>{node.id}</code>
+                <Tooltip title={copied ? t('copied') : t('copyId')}>
+                    <IconButton
+                        size="small"
+                        sx={{ p: 0.25 }}
+                        onClick={() => {
+                            void navigator.clipboard?.writeText(node.id).then(() => {
+                                setCopied(true);
+                                setTimeout(() => setCopied(false), 1500);
+                            });
+                        }}
+                    >
+                        <span style={{ fontSize: 13 }}>{copied ? '✓' : '⧉'}</span>
+                    </IconButton>
+                </Tooltip>
+            </div>
+            <div className="om-head-chips">
+                <span className="om-chip">{node.type}</span>
+                {typeof common.role === 'string' && common.role && <span className="om-chip">{common.role}</span>}
+                {typeof common.type === 'string' && common.type && <span className="om-chip">{common.type}</span>}
+                {typeof common.unit === 'string' && common.unit && <span className="om-chip">{common.unit}</span>}
+                {props.chips}
+            </div>
+            {!node.draft && node.type === 'state' && (
+                <Button
+                    size="small"
+                    variant="outlined"
+                    sx={{ mt: 1 }}
+                    title={t('openCustomsHelp')}
+                    onClick={e => openCustomSettings(node.id, e.ctrlKey || e.metaKey)}
+                >
+                    ⚙ {t('openCustoms')}
+                </Button>
+            )}
+        </div>
+    );
+}
+
+/**
+ * Name of an object in the language of the admin, '' if it has none
+ *
+ * @param obj - object
+ */
+function objectName(obj: ObjInfo | undefined): string {
+    const name = obj?.common?.name as unknown;
+    if (!name) {
+        return '';
+    }
+    if (typeof name === 'object') {
+        const n = name as Record<string, string>;
+        return n[language()] ?? n.en ?? Object.values(n)[0] ?? '';
+    }
+    return typeof name === 'string' ? name : '';
 }
 
 const toDateInput = (ts: number): string => {
@@ -327,6 +471,24 @@ function ManualSource(props: { onLink: (id: string) => void; onPick: () => void 
  * @param props
  */
 export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element {
+    const [all, setAll] = React.useState({ count: 0, open: true });
+    const onAll = (open: boolean): void => setAll(prev => ({ count: prev.count + 1, open }));
+    return (
+        <SectionsContext.Provider value={all}>
+            <PanelBody
+                {...props}
+                onAll={onAll}
+            />
+        </SectionsContext.Provider>
+    );
+}
+
+/**
+ * Content of the properties panel
+ *
+ * @param props - panel props and "alle auf/zu"
+ */
+function PanelBody(props: PropertiesPanelProps & { onAll: (open: boolean) => void }): React.JSX.Element {
     const { node, state } = props;
     const lang = language();
     const common = node.obj?.common ?? {};
@@ -339,21 +501,11 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
         const writers = writeLinks(state).filter(l => l.sourceId === node.id);
         return (
             <div className="om-panel">
-                <h3>{nodeName(node, lang)}</h3>
-                <div className="om-id">{node.id}</div>
-                {node.type === 'state' && (
-                    <Button
-                        size="small"
-                        title={t('openCustomsHelp')}
-                        onClick={e => openCustomSettings(node.id, e.ctrlKey || e.metaKey)}
-                    >
-                        ⚙ {t('openCustoms')}
-                    </Button>
-                )}
-                <div className="om-muted">
-                    {node.type} {common.role ? `· ${common.role}` : ''} {common.type ? `· ${common.type}` : ''}{' '}
-                    {common.unit ? `· ${common.unit}` : ''}
-                </div>
+                <PanelHead
+                    node={node}
+                    value={props.values[node.id]}
+                />
+                <SectionsSwitch onAll={props.onAll} />
                 {isState && (
                     <DbNamesOf
                         custom={common.custom as Record<string, unknown> | undefined}
@@ -446,79 +598,74 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
 
     return (
         <div className="om-panel">
-            <div className="om-panel-title">
-                <h3>{nodeName(node, lang)}</h3>
-                {!isState && isAlias && !node.draft && props.onImport && (
-                    <Tooltip title={t('importAliasesHelp')}>
-                        <Button
-                            size="small"
-                            onClick={() => props.onImport!(node.id)}
-                        >
-                            ⇠ {t('importAliases')}
-                        </Button>
-                    </Tooltip>
-                )}
-                {!isState && importedBelow && props.onUnimport && (
-                    <Tooltip title={t('unimportHelp')}>
-                        <Button
-                            size="small"
-                            onClick={() => props.onUnimport!(node.id)}
-                        >
-                            ↶ {t('unimport')}
-                        </Button>
-                    </Tooltip>
-                )}
-                {!isState && (
-                    <Tooltip title={t('saveTemplate')}>
-                        <IconButton
-                            size="small"
-                            onClick={() => props.onSaveTemplate(node.id)}
-                        >
-                            ★
-                        </IconButton>
-                    </Tooltip>
-                )}
-                {node.draft && (
-                    <Tooltip title={t('remove')}>
-                        <IconButton
-                            size="small"
-                            color="error"
-                            onClick={() => props.onRemoveDraft(node.id)}
-                        >
-                            🗑
-                        </IconButton>
-                    </Tooltip>
-                )}
-                {!node.draft && node.type !== 'virtual' && (
-                    <Tooltip title={opts.deleteObject ? t('markedDeleteUndo') : t('markDeleteHelp')}>
-                        <IconButton
-                            size="small"
-                            color={opts.deleteObject ? 'default' : 'error'}
-                            onClick={() => props.onOptions(node.id, { deleteObject: !opts.deleteObject })}
-                        >
-                            {opts.deleteObject ? '↶' : '🗑'}
-                        </IconButton>
-                    </Tooltip>
-                )}
-            </div>
-            <div className="om-id">{node.id}</div>
-            {!node.draft && node.type === 'state' && (
-                <Button
-                    size="small"
-                    title={t('openCustomsHelp')}
-                    onClick={e => openCustomSettings(node.id, e.ctrlKey || e.metaKey)}
-                >
-                    ⚙ {t('openCustoms')}
-                </Button>
-            )}
-            {isState && !node.draft && (
-                <DbNamesOf
-                    custom={common.custom as Record<string, unknown> | undefined}
-                    onChange={
-                        props.onDbName ? (instance, current) => props.onDbName!(node.id, instance, current) : undefined
-                    }
-                />
-            )}
+            <PanelHead
+                node={node}
+                value={props.values[node.id]}
+                chips={
+                    <>
+                        {isAlias && <span className="om-chip om-chip-alias">alias</span>}
+                        {node.draft && <span className="om-chip om-chip-draft">{t('draft')}</span>}
+                        {opts.deleteObject && <span className="om-chip om-chip-deleted">{t('markedDelete')}</span>}
+                    </>
+                }
+                actions={
+                    <>
+                        {!isState && isAlias && !node.draft && props.onImport && (
+                            <Tooltip title={t('importAliasesHelp')}>
+                                <Button
+                                    size="small"
+                                    onClick={() => props.onImport!(node.id)}
+                                >
+                                    ⇠ {t('importAliases')}
+                                </Button>
+                            </Tooltip>
+                        )}
+                        {!isState && importedBelow && props.onUnimport && (
+                            <Tooltip title={t('unimportHelp')}>
+                                <Button
+                                    size="small"
+                                    onClick={() => props.onUnimport!(node.id)}
+                                >
+                                    ↶ {t('unimport')}
+                                </Button>
+                            </Tooltip>
+                        )}
+                        {!isState && (
+                            <Tooltip title={t('saveTemplate')}>
+                                <IconButton
+                                    size="small"
+                                    onClick={() => props.onSaveTemplate(node.id)}
+                                >
+                                    ★
+                                </IconButton>
+                            </Tooltip>
+                        )}
+                        {node.draft && (
+                            <Tooltip title={t('remove')}>
+                                <IconButton
+                                    size="small"
+                                    color="error"
+                                    onClick={() => props.onRemoveDraft(node.id)}
+                                >
+                                    🗑
+                                </IconButton>
+                            </Tooltip>
+                        )}
+                        {!node.draft && node.type !== 'virtual' && (
+                            <Tooltip title={opts.deleteObject ? t('markedDeleteUndo') : t('markDeleteHelp')}>
+                                <IconButton
+                                    size="small"
+                                    color={opts.deleteObject ? 'default' : 'error'}
+                                    onClick={() => props.onOptions(node.id, { deleteObject: !opts.deleteObject })}
+                                >
+                                    {opts.deleteObject ? '↶' : '🗑'}
+                                </IconButton>
+                            </Tooltip>
+                        )}
+                    </>
+                }
+            />
+            <SectionsSwitch onAll={props.onAll} />
 
             {/* ---- the object itself */}
             {(node.draft || (!isState && isAlias)) && (
@@ -650,16 +797,15 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
                 </Section>
             )}
 
-            {/* ---- sources with their conversion */}
+            {/* ---- the alias reference of the object itself */}
             {isState && (
-                <Section
-                    title={t('sources')}
-                    badge={sources.length ? String(sources.length) : undefined}
-                >
+                <Section title={t('aliasRef')}>
+                    {!isAlias && <div className="om-hint-box">{t('takeFromHint')}</div>}
                     {isAlias && !node.draft && (
                         <AliasNow
                             alias={common.alias}
                             imported={!!opts.imported}
+                            nameOf={id => objectName(props.objects[id])}
                             onSelect={id => props.onSelect('source', id)}
                             onImport={props.onImport && !sources.length ? () => props.onImport!(node.id) : undefined}
                             onUnimport={
@@ -667,6 +813,18 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
                             }
                         />
                     )}
+                    {isAlias && (node.draft || !aliasReadId((common.alias as { id?: unknown } | undefined)?.id)) && (
+                        <div className="om-muted">{t('aliasRefNone')}</div>
+                    )}
+                </Section>
+            )}
+
+            {/* ---- sources with their conversion */}
+            {isState && (
+                <Section
+                    title={isAlias ? t('aliasSources') : t('takeFrom')}
+                    badge={sources.length ? String(sources.length) : undefined}
+                >
                     {!sources.length && <div className="om-muted">{t('noSourceYet')}</div>}
                     {!sources.length && node.draft && isAlias && (
                         <div className="om-muted om-no-source">
@@ -714,15 +872,19 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
                             >
                                 <div className="om-source">
                                     <span className={`om-dot om-compat-${c.level}`} />
-                                    <a
-                                        href="#"
-                                        onClick={e => {
-                                            e.preventDefault();
-                                            props.onSelect('source', id);
-                                        }}
-                                    >
-                                        {id}
-                                    </a>
+                                    <span className="om-source-name">
+                                        <b>{objectName(props.objects[id]) || id.split('.').pop()}</b>
+                                        <a
+                                            href="#"
+                                            className="om-id"
+                                            onClick={e => {
+                                                e.preventDefault();
+                                                props.onSelect('source', id);
+                                            }}
+                                        >
+                                            {id}
+                                        </a>
+                                    </span>
                                     {id === live && isAlias && <span className="om-chip">live</span>}
                                     <span
                                         className="om-x"
@@ -790,8 +952,9 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
                                 )}
                                 <Section
                                     title={t('conversion')}
-                                    open={isConverting(conv)}
-                                    badge={isConverting(conv) ? '✓' : undefined}
+                                    open={false}
+                                    keepClosed
+                                    badge={isConverting(conv) ? t('convSet') : undefined}
                                 >
                                     <ConverterEditor
                                         value={conv}
@@ -800,6 +963,7 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
                                             props.objects[id]?.common?.states as Record<string, string> | undefined
                                         }
                                         writeable={!!common.write}
+                                        forHistory={!isAlias}
                                         onChange={v => setConverter(id, v)}
                                     />
                                 </Section>
@@ -834,55 +998,59 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
             )}
 
             {/* ---- history */}
-            {isState && sources.length > 0 && (
+            {isState && (sources.length > 0 || (!node.draft && hasLogging(common.custom))) && (
                 <Section title={t('historyTitle')}>
-                    <FormControlLabel
-                        control={
-                            <Checkbox
-                                size="small"
-                                checked={opts.history !== false}
-                                onChange={e => props.onOptions(node.id, { history: e.target.checked })}
-                            />
-                        }
-                        label={t('migrateHistory')}
-                    />
-                    {opts.history !== false && (
-                        <TextField
-                            select
-                            size="small"
-                            fullWidth
-                            margin="dense"
-                            label={t('overlap')}
-                            value={overlapValue}
-                            onChange={e => {
-                                const v = e.target.value;
-                                if (v === 'switch' || v === 'all') {
-                                    setOverlap({ type: v });
-                                } else if (v === 'cut') {
-                                    setOverlap({
-                                        type: 'cut',
-                                        at: Date.now() - 86400_000,
-                                        oldSourceIds: sources.slice(0, -1),
-                                    });
-                                } else {
-                                    setOverlap({ type: 'prefer', sourceId: v.slice('prefer:'.length) });
-                                }
-                            }}
-                        >
-                            <MenuItem value="switch">{t('overlapSwitch')}</MenuItem>
-                            <MenuItem value="all">{t('overlapAll')}</MenuItem>
-                            {sources.map(id => (
-                                <MenuItem
-                                    key={id}
-                                    value={`prefer:${id}`}
-                                >
-                                    {t('overlapPrefer')}: {id}
-                                </MenuItem>
-                            ))}
-                            <MenuItem value="cut">{t('overlapCut')}</MenuItem>
-                        </TextField>
+                    {sources.length > 0 && (
+                        <FormControlLabel
+                            control={
+                                <Checkbox
+                                    size="small"
+                                    checked={opts.history !== false}
+                                    onChange={e => props.onOptions(node.id, { history: e.target.checked })}
+                                />
+                            }
+                            label={t('migrateHistory')}
+                        />
                     )}
-                    {opts.history !== false && overlap.type === 'cut' && (
+                    {sources.length > 0 && opts.history !== false && (
+                        <div className="om-indent">
+                            <TextField
+                                select
+                                size="small"
+                                fullWidth
+                                margin="dense"
+                                label={t('overlap')}
+                                value={overlapValue}
+                                onChange={e => {
+                                    const v = e.target.value;
+                                    if (v === 'switch' || v === 'all') {
+                                        setOverlap({ type: v });
+                                    } else if (v === 'cut') {
+                                        setOverlap({
+                                            type: 'cut',
+                                            at: Date.now() - 86400_000,
+                                            oldSourceIds: sources.slice(0, -1),
+                                        });
+                                    } else {
+                                        setOverlap({ type: 'prefer', sourceId: v.slice('prefer:'.length) });
+                                    }
+                                }}
+                            >
+                                <MenuItem value="switch">{t('overlapSwitch')}</MenuItem>
+                                <MenuItem value="all">{t('overlapAll')}</MenuItem>
+                                {sources.map(id => (
+                                    <MenuItem
+                                        key={id}
+                                        value={`prefer:${id}`}
+                                    >
+                                        {t('overlapPrefer')}: {id}
+                                    </MenuItem>
+                                ))}
+                                <MenuItem value="cut">{t('overlapCut')}</MenuItem>
+                            </TextField>
+                        </div>
+                    )}
+                    {sources.length > 0 && opts.history !== false && overlap.type === 'cut' && (
                         <TextField
                             size="small"
                             fullWidth
@@ -892,10 +1060,26 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
                             onChange={e =>
                                 setOverlap({ ...overlap, at: new Date(e.target.value).getTime() || overlap.at })
                             }
-                            helperText={`alt: ${overlap.oldSourceIds.join(', ')}`}
+                            helperText={t('overlapOldSources', { ids: overlap.oldSourceIds.join(', ') })}
                         />
                     )}
-                    <Button onClick={() => props.onShowHistory(node.id)}>📈 {t('showHistory')}</Button>
+                    {!node.draft && (
+                        <DbNamesOf
+                            custom={common.custom as Record<string, unknown> | undefined}
+                            onChange={
+                                props.onDbName
+                                    ? (instance, current) => props.onDbName!(node.id, instance, current)
+                                    : undefined
+                            }
+                        />
+                    )}
+                    <Button
+                        size="small"
+                        sx={{ mt: 0.5 }}
+                        onClick={() => props.onShowHistory(node.id)}
+                    >
+                        📈 {t('showHistory')}
+                    </Button>
                 </Section>
             )}
 
@@ -912,7 +1096,13 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.JSX.Element 
                                         onChange={e => props.onOptions(node.id, { settings: e.target.checked })}
                                     />
                                 }
-                                label={t('takeSettings')}
+                                label={
+                                    Object.keys(
+                                        ((settingsFrom && props.objects[settingsFrom]?.common?.custom) ?? {}) as object,
+                                    ).length
+                                        ? t('takeSettings')
+                                        : t('setSettings')
+                                }
                             />
                             {opts.settings !== false && sources.length > 1 && (
                                 <TextField

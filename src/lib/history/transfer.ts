@@ -91,11 +91,9 @@ export interface TransferOptions {
     onProgress?: (progress: TransferProgress) => void;
     /** Ranges determined before (one `getDpStatistics` for all tasks) - otherwise they are fetched */
     ranges?: Record<string, DataRange | undefined>;
-    /** Replaceable for tests */
-    sleep?: (ms: number) => Promise<void>;
+    /** Pause between the chunks - the adapter passes adapter.delay (ends with the instance), tests their own */
+    delay: (ms: number) => Promise<void>;
 }
-
-const defaultSleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Determines the overall range of a task: union of the source ranges, limited by `task.range`
@@ -128,7 +126,7 @@ export async function runTransfer(
     task: TransferTask,
     options: TransferOptions,
 ): Promise<TransferResult> {
-    const sleep = options.sleep ?? defaultSleep;
+    const pause = options.delay;
     const chunkSize = Math.max(1, Math.min(options.chunkSize || 5000, 5000));
     const isCancelled = options.isCancelled ?? ((): boolean => false);
     const result: TransferResult = { target: task.target, stats: emptyStats() };
@@ -177,7 +175,7 @@ export async function runTransfer(
                 end: Math.max(result.written?.end ?? chunk[chunk.length - 1].ts, chunk[chunk.length - 1].ts),
             };
             if (options.pauseMs > 0) {
-                await sleep(options.pauseMs);
+                await pause(options.pauseMs);
             }
         }
         return true;

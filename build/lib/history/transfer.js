@@ -49,7 +49,6 @@ function nextWindow(dayStart) {
   }
   return next;
 }
-const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function taskRange(ranges, limit) {
   var _a, _b;
   const valid = ranges.filter((r) => !!r);
@@ -61,10 +60,10 @@ function taskRange(ranges, limit) {
   return start <= end ? { start, end } : void 0;
 }
 async function runTransfer(backend, task, options) {
-  var _a, _b, _c, _d, _e;
-  const sleep = (_a = options.sleep) != null ? _a : defaultSleep;
+  var _a, _b, _c, _d;
+  const pause = options.delay;
   const chunkSize = Math.max(1, Math.min(options.chunkSize || 5e3, 5e3));
-  const isCancelled = (_b = options.isCancelled) != null ? _b : (() => false);
+  const isCancelled = (_a = options.isCancelled) != null ? _a : (() => false);
   const result = { target: task.target, stats: (0, import_types.emptyStats)() };
   const ids = [...task.sources.map((s) => s.id), task.target];
   const known = options.ranges && ids.every((id) => id in options.ranges) ? options.ranges : await backend.getRanges(ids);
@@ -84,7 +83,7 @@ async function runTransfer(backend, task, options) {
     return result;
   }
   const exclude = (0, import_merge.resolveOverlap)(task.sources, sourceRanges, task.overlap);
-  const excluded = ((_c = task.excluded) == null ? void 0 : _c.length) ? new Set(task.excluded) : void 0;
+  const excluded = ((_b = task.excluded) == null ? void 0 : _b.length) ? new Set(task.excluded) : void 0;
   const activeSources = task.sources.filter((s) => sourceRanges[s.id]);
   const total = Math.max(1, range.end - range.start);
   let buffer = [];
@@ -102,12 +101,12 @@ async function runTransfer(backend, task, options) {
         end: Math.max((_d2 = (_c2 = result.written) == null ? void 0 : _c2.end) != null ? _d2 : chunk[chunk.length - 1].ts, chunk[chunk.length - 1].ts)
       };
       if (options.pauseMs > 0) {
-        await sleep(options.pauseMs);
+        await pause(options.pauseMs);
       }
     }
     return true;
   };
-  const targetFrom = Math.min((_d = before == null ? void 0 : before.start) != null ? _d : Infinity, Date.now() - DAY);
+  const targetFrom = Math.min((_c = before == null ? void 0 : before.start) != null ? _c : Infinity, Date.now() - DAY);
   for (let day = startOfDay(range.start); day <= range.end; day = nextWindow(day)) {
     if (isCancelled()) {
       await flush(true);
@@ -144,7 +143,7 @@ async function runTransfer(backend, task, options) {
         return { ...result, cancelled: true };
       }
     }
-    (_e = options.onProgress) == null ? void 0 : _e.call(options, {
+    (_d = options.onProgress) == null ? void 0 : _d.call(options, {
       target: task.target,
       day,
       fraction: Math.min(1, (window.end - range.start) / total),
