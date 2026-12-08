@@ -27,3 +27,6 @@ admin/tab.html
 
 # end-to-end test environment (CI)
 .e2e/
+
+# plans exported from the admin tab (may contain private object IDs)
+objectmigrator-plan-*.json
